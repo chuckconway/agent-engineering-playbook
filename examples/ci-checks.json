@@ -1,0 +1,76 @@
+{
+  "description": "Shared CI check definitions consumed by both scripts/ci_check_local.py and CI workflows. Single source of truth for all validation commands. Adapt check commands and paths to your project.",
+  "groups": {
+    "api": {
+      "checks": [
+        {
+          "name": "Ruff lint",
+          "cmd": "ruff check src/ tests/",
+          "fixCmd": "ruff check --fix src/ tests/"
+        },
+        {
+          "name": "Ruff format",
+          "cmd": "ruff format --check src/ tests/",
+          "fixCmd": "ruff format src/ tests/"
+        },
+        {
+          "name": "Mypy",
+          "cmd": "uv run mypy --config-file pyproject.toml src/"
+        },
+        {
+          "name": "Code health",
+          "cmd": "uv run python scripts/check_code_health.py"
+        },
+        {
+          "name": "Dead code (vulture)",
+          "cmd": "uvx vulture src/your_package/ vulture_whitelist.py --min-confidence 80 --exclude \"*/tests/*,*test_*\""
+        },
+        {
+          "name": "Unused deps (deptry)",
+          "cmd": "uvx deptry src/"
+        },
+        {
+          "name": "Type-ignore ratchet",
+          "type": "builtin:type-ignore-ratchet"
+        },
+        {
+          "name": "Migration heads",
+          "cmd": "python3 scripts/check_migration_heads.py",
+          "description": "Verify single Alembic migration head (no DB connection needed)"
+        },
+        {
+          "name": "Pytest",
+          "cmd": "uv run pytest tests/ -m \"not integration\" -x --tb=short -q",
+          "description": "Run unit tests (excludes integration tests)"
+        }
+      ]
+    },
+    "ui": {
+      "cwd": "src/ui",
+      "setup": "npm ci",
+      "checks": [
+        {
+          "name": "ESLint",
+          "cmd": "npm run lint",
+          "fixCmd": "npm run lint:fix"
+        },
+        {
+          "name": "TypeScript",
+          "cmd": "npx tsc --noEmit"
+        },
+        {
+          "name": "Knip (unused code)",
+          "cmd": "npx knip --no-progress"
+        },
+        {
+          "name": "Jest tests",
+          "cmd": "npm test -- --ci --passWithNoTests"
+        },
+        {
+          "name": "UI code health",
+          "type": "builtin:ui-code-health"
+        }
+      ]
+    }
+  }
+}

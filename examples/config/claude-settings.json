@@ -1,0 +1,9 @@
+{
+  "_comment": "Claude Code project-level settings. Place at .claude/settings.local.json in your project root. Controls what tools the agent can run without asking for permission.",
+  "permissions": {
+    "allow": [
+      "mcp__serena__think_about_task_adherence",
+      "Bash(git worktree add:*)"
+    ]
+  }
+}

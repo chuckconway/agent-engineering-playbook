@@ -1,0 +1,15 @@
+{
+  "_comment": "MCP server configuration for Serena semantic code navigation. Place this file at your project root as .mcp.json. ADAPT: Change --project path to your absolute project path.",
+  "mcpServers": {
+    "serena": {
+      "command": "uvx",
+      "args": [
+        "--from", "git+https://github.com/oraios/serena",
+        "serena", "start-mcp-server",
+        "--context", "claude-code",
+        "--project", "/absolute/path/to/your/project",
+        "--open-web-dashboard", "False"
+      ]
+    }
+  }
+}

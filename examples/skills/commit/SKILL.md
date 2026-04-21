@@ -18,15 +18,9 @@ Commit staged changes, push to the remote, create a pull request to `dev`, and c
 
 If no message is provided, generate one based on the changes.
 
-## What Happens Automatically
+## How This Skill Works
 
-When you run `git commit`, prek pre-commit hooks automatically:
-1. Format Python code with `ruff format`
-2. Lint Python code with `ruff check --fix`
-3. Type check staged Python files with `mypy`
-4. Lint/format UI files with ESLint and Prettier (if UI files are staged)
-
-If any check fails, the commit is blocked until you fix the issues.
+All quality gates run via `ci_check_local.py` — the same script that runs in remote CI. Running it locally with `--fix` auto-fixes formatting/linting and validates everything else (types, tests, code health, migrations) before the commit leaves your machine. No pre-commit hooks are used — the single-script approach keeps local and remote CI in perfect sync.
 
 ## Instructions
 
@@ -80,8 +74,6 @@ If no message was provided, analyze the changes and create one:
 ```bash
 git commit -m "type: description"
 ```
-
-Pre-commit hooks will run automatically. If they fail, fix the issues and try again.
 
 ### Step 7: Push
 
@@ -138,10 +130,16 @@ git worktree remove "$WORKTREE_PATH"
 
 ## Troubleshooting
 
-If pre-commit hooks fail:
-- **ruff format/check**: Fix the reported Python issues
-- **mypy**: Fix type errors in the staged files
-- **ESLint/Prettier**: Fix UI issues
+If `ci_check_local.py` fails repeatedly on the same check:
+- Run the specific check in isolation: `uv run python scripts/ci_check_local.py --check "Check Name"`
+- Check if the issue is pre-existing: `git stash && uv run python scripts/ci_check_local.py && git stash pop`
+
+Common fixes:
+- **Ruff format/check**: The `--fix` flag handles most issues. For remaining errors, fix them manually.
+- **Mypy**: Fix type errors in the reported files.
+- **ESLint/TypeScript**: Fix issues in the UI directory.
+- **Code health**: Decompose files that exceed size limits.
+- **Jest/Pytest**: Fix failing tests — do not skip them.
 
 If `gh pr create` fails:
 - **Not logged in**: Run `gh auth login`

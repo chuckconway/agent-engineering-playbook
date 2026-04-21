@@ -54,26 +54,25 @@ This is one of the most impactful decisions in the entire process. Here's the tr
 
 **How it works:**
 - A single `ci-checks.json` file defines every check — name, command, optional fix command, which group (API or UI).
-- A Python script (`ci_check_local.py`) reads that file and runs every check locally.
+- A Python script (`ci_check_local.py`) reads that file and runs every check locally. The agent invokes this before every commit.
 - The CI workflow reads the same file and runs the same checks remotely.
-- Pre-commit hooks (via prek) run a subset on staged files for fast feedback.
 
-**The three tiers of quality gates:**
+**The two tiers of quality gates:**
 
 ```
-Tier 1: Pre-commit hooks (staged files only, auto-fix, ~5 seconds)
-  └── ruff format → ruff check → mypy → eslint → prettier
+Tier 1: Local CI (full project, before commit, ~30-60 seconds)
+  └── ci_check_local.py --fix
+  └── Auto-fixes formatting and linting, then validates:
+      types, code health, dead code, unused deps, migration heads, tests
 
-Tier 2: Local CI (full project, before push, ~30-60 seconds)
-  └── All checks from ci-checks.json: lint, format, types, code health,
-      dead code, unused deps, migration heads, tests
-
-Tier 3: Remote CI (full project, after push, ~3-5 minutes)
-  └── Same checks as Tier 2, plus: quality delta (PR only),
-      Docker build, deployment
+Tier 2: Remote CI (full project, after push, ~3-5 minutes)
+  └── Same ci-checks.json, same commands
+  └── Plus: quality delta (PR only), Docker build, deployment
 ```
 
-If something fails at Tier 1, you fix it immediately — it's auto-fixed in most cases. If something fails at Tier 2, you fix it before pushing. Tier 3 should almost never fail because Tier 2 caught everything. When Tier 3 does fail, it's usually a test that depends on the CI environment (database, Redis) or a merge conflict.
+If something fails at Tier 1, the agent fixes it before committing — it's auto-fixed in most cases. Tier 2 should almost never fail because Tier 1 caught everything. When Tier 2 does fail, it's usually a test that depends on the CI environment (database, Redis) or a merge conflict.
+
+**Why not pre-commit hooks too?** Pre-commit hooks only see staged files, which means full-project checks (mypy across the whole codebase, code health, test suites) require a separate run anyway. Having one script that does everything — the same script CI runs — means "local passes" and "remote passes" can never disagree. It also eliminates a class of frustrating bugs where the hook config drifts from the CI config.
 
 ### 1.3 Compound Learning
 
@@ -190,8 +189,8 @@ Authoritative reference for coding rules and conventions.
 ## CI/CD Pipeline
 
 - All checks defined in `ci-checks.json`.
-- Run `python scripts/ci_check_local.py` before pushing.
-- Pre-commit hooks enforce formatting and linting on staged files.
+- The agent runs `python scripts/ci_check_local.py --fix` before every commit.
+- The same script runs in remote CI — "local passes" means "CI will pass."
 
 ## Committing Changes
 
@@ -219,7 +218,7 @@ Always use the expand/contract pattern for schema changes.
 
 ## 3. Agent Tooling Setup
 
-This section covers the tools that make agent-assisted development effective: Serena for semantic code navigation, prek for pre-commit hooks, Claude Code configuration, and the memory system.
+This section covers the tools that make agent-assisted development effective: Serena for semantic code navigation, Claude Code configuration, and the memory system. (Quality gates are handled by `ci_check_local.py` — see [Section 6](#6-code-quality-gates) — not by pre-commit hooks.)
 
 ### 3.1 Serena (MCP Server for Semantic Code Navigation)
 
@@ -293,94 +292,7 @@ Serena has its own memory system (separate from Claude Code's). It stores archit
 
 You don't need to manage these manually — Serena creates them as it analyzes your codebase. But be aware they exist, and add `.serena/memories/` to your `.gitignore` if you don't want them committed.
 
-### 3.2 Pre-Commit Hooks (prek)
-
-Pre-commit hooks are the first tier of quality gates — they run automatically on every `git commit` and catch formatting and linting issues before they ever leave your machine.
-
-We use **prek** (https://github.com/j178/prek), a fast pre-commit hook manager.
-
-#### Setup
-
-1. **Install prek:**
-   ```bash
-   # macOS
-   brew install j178/tap/prek
-
-   # Or via pip
-   pip install prek
-   ```
-
-2. **Create `.pre-commit-config.yaml`** in your project root:
-
-   ```yaml
-   repos:
-     - repo: local
-       hooks:
-         # Python formatting (runs first, auto-fixes)
-         - id: ruff-format
-           name: Ruff Format
-           entry: uv run ruff format
-           language: system
-           files: '\.py$'
-           exclude: '^(vendor|migrations)/'
-           priority: 10
-
-         # Python linting (runs after format, auto-fixes)
-         - id: ruff-check
-           name: Ruff Check
-           entry: uv run ruff check --fix
-           language: system
-           files: '\.py$'
-           exclude: '^(vendor|migrations)/'
-           priority: 20
-
-         # Python type checking (staged files only)
-         - id: mypy
-           name: MyPy Type Check
-           entry: uv run mypy
-           language: system
-           files: '\.py$'
-           exclude: '^(vendor|scripts|migrations)/'
-           pass_filenames: true
-           require_serial: true
-           priority: 30
-
-         # UI linting (only when UI files staged)
-         - id: eslint
-           name: ESLint
-           entry: npm run lint:fix --prefix src/your-ui-dir
-           language: system
-           files: '^src/your-ui-dir/src/.*\.(js|jsx|ts|tsx)$'
-           pass_filenames: false
-           priority: 40
-
-         # UI formatting (only when UI files staged)
-         - id: prettier
-           name: Prettier
-           entry: bash -c 'for f in "$@"; do (cd src/your-ui-dir && npx prettier --write "${f#src/your-ui-dir/}"); done' --
-           language: system
-           files: '^src/your-ui-dir/src/.*\.(js|jsx|ts|tsx|css)$'
-           priority: 40
-   ```
-
-3. **Install hooks:**
-   ```bash
-   prek install
-   ```
-
-**How the priority system works:**
-- Lower number = runs first
-- Priority 10 (ruff format) runs before priority 20 (ruff check) — format first, then lint
-- Priority 30 (mypy) runs after linting — type-check the auto-fixed code
-- Priority 40 (eslint, prettier) run in parallel (same priority) — only when UI files are staged
-
-**Key design decisions:**
-- Hooks run on **staged files only** — fast because they only check what you're committing
-- Formatting hooks **auto-fix** — they modify your files and re-stage them
-- Mypy runs **serially** (`require_serial: true`) — it needs to see all files together for cross-file type checking
-- UI hooks only trigger when UI files are staged — no wasted time on Python-only commits
-
-### 3.3 Claude Code Configuration
+### 3.2 Claude Code Configuration
 
 Claude Code reads project-level settings from `.claude/settings.local.json`. This file controls permissions — what tools and commands the agent is allowed to run without asking.
 
@@ -420,7 +332,7 @@ You can define custom slash commands in `.claude/commands/`. For example, our `/
     └── commit.md          # /commit slash command definition
 ```
 
-### 3.4 Memory Systems
+### 3.3 Memory Systems
 
 There are **two separate memory systems** in play, serving different purposes:
 
@@ -799,27 +711,21 @@ Examples of single tasks:
 
 ## 6. Code Quality Gates
 
-This is the three-tier system described in [Philosophy](#12-local-ci--remote-ci). Here's how to set up each tier.
+This is the two-tier system described in [Philosophy](#12-local-ci--remote-ci). Here's how to set up each tier.
 
-### 6.1 Tier 1: Pre-Commit Hooks
+### 6.1 Tier 1: Local CI
 
-Already covered in [Section 3.2](#32-pre-commit-hooks-prek). These run on staged files only and auto-fix most issues.
+This is the **full validation suite** that runs before every commit. The agent invokes it automatically via the commit skill. It catches everything before the code ever leaves your machine.
 
 **What Tier 1 catches:**
 - Formatting issues (ruff format, prettier) — auto-fixed
 - Linting violations (ruff check, eslint) — auto-fixed when possible
-- Type errors on changed files (mypy) — reported, must fix manually
-
-**What Tier 1 misses:**
-- Project-wide type errors (mypy runs on staged files, not the whole project)
+- Type errors across the whole project (mypy)
 - Code health metrics (complexity, duplication, file size)
-- Dead code detection
+- Dead code and unused dependencies
 - Test failures
 - Migration head conflicts
-
-### 6.2 Tier 2: Local CI
-
-This is the **full validation suite** that runs before every push. It catches everything Tier 1 misses.
+- Quality ratchet violations (type-ignore threshold)
 
 #### Setting Up ci-checks.json
 
@@ -970,13 +876,13 @@ This is the maximum allowed count of `# type: ignore` comments in `src/`. The ra
 
 **Starting a new project:** Count your current type ignores (`grep -r "# type: ignore" src/ | wc -l`), set that as your initial threshold, and ratchet it down over time.
 
-### 6.3 Tier 3: Remote CI
+### 6.2 Tier 2: Remote CI
 
-Remote CI runs the same checks after push. It's the safety net — if Tier 2 caught everything, Tier 3 should pass. Remote CI also runs checks that require infrastructure (database for tests, Docker for builds).
+Remote CI runs the same checks after push. It's the safety net — if Tier 1 caught everything, Tier 2 should pass. Remote CI also runs checks that require infrastructure (database for tests, Docker for builds) and things that only make sense on PRs (like the quality delta regression check).
 
 See [Section 8: CI/CD Pipeline](#8-cicd-pipeline) for the full remote CI setup.
 
-### 6.4 Check Descriptions
+### 6.3 Check Descriptions
 
 Here's what each check catches and why it matters:
 
@@ -2006,11 +1912,11 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 1. **Create `Agent.md`** — Start with the [starter template](#23-starter-template). Add your branching strategy, code style rules, and testing conventions. This immediately makes agent-assisted development more effective.
 
-2. **Set up pre-commit hooks (prek)** — Copy the `.pre-commit-config.yaml` from [Section 3.2](#32-pre-commit-hooks-prek). Install prek. Now every commit is automatically formatted and linted.
+2. **Create `ci-checks.json`** — Define your checks. Start with just linting, formatting, and tests. Add more checks as you go.
 
-3. **Create `ci-checks.json`** — Define your checks. Start with just linting, formatting, and tests. Add more checks as you go.
+3. **Set up the local CI runner** — Copy `scripts/ci_check_local.py` and adapt it for your project. The agent runs this before every commit via the commit skill.
 
-4. **Set up the local CI runner** — Copy `scripts/ci_check_local.py` and adapt it for your project. Now developers can run `python scripts/ci_check_local.py` before pushing.
+4. **Set up the commit skill** — Create `skills/commit/SKILL.md` that invokes `ci_check_local.py --fix` before every commit. This is what enforces quality gates — no pre-commit hooks needed.
 
 5. **Establish branching workflow** — Document your `dev` → `main` strategy. Start using worktrees if you have multiple developers or agents.
 
@@ -2023,8 +1929,6 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 7. **Create `.type-ignore-threshold`** — Count your current type ignores, set that as the threshold, and start ratcheting down.
 
 8. **Set up remote CI** — Mirror your `ci-checks.json` in GitHub Actions / Gitea workflows. Now local and remote CI are identical.
-
-9. **Set up the commit skill** — Create `skills/commit/SKILL.md` that enforces CI checks before every commit.
 
 ### Phase 3: Documentation & Learning (Week 2-4)
 
@@ -2079,7 +1983,6 @@ If you take only one thing from this playbook, make it this: **local CI = remote
 | **vulture** | Dead code detection | `uvx vulture` (no install needed) |
 | **deptry** | Unused dependency detection | `uvx deptry` (no install needed) |
 | **jscpd** | Code duplication detection | `npx jscpd` (no install needed) |
-| **prek** | Pre-commit hook manager | `brew install j178/tap/prek` |
 | **Serena** | Semantic code navigation (MCP) | `uvx --from git+https://github.com/oraios/serena` |
 | **gh** | GitHub CLI | `brew install gh` |
 | **knip** | Unused JS/TS code detection | `npx knip` (no install needed) |
@@ -2095,7 +1998,6 @@ project-root/
 ├── ci-checks.json                     # CI check definitions (single source of truth)
 ├── .type-ignore-threshold             # Hard ceiling for type suppressions
 ├── vulture_whitelist.py               # Dead code false positive suppressions
-├── .pre-commit-config.yaml            # Pre-commit hook configuration
 ├── .mcp.json                          # MCP server configuration (Serena)
 ├── env.example                        # Environment variable documentation
 ├── .claude/

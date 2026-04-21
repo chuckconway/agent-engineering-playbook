@@ -16,10 +16,10 @@ A comprehensive guide (1,400+ lines) covering 13 areas of engineering process, w
 |---------|---------------|
 | **Philosophy & Principles** | Quality ratchet, local CI = remote CI, compound learning, honest opposition |
 | **Agent.md as Project Constitution** | The single file that makes every agent session productive |
-| **Agent Tooling Setup** | Serena (MCP), pre-commit hooks, agent settings, memory systems |
+| **Agent Tooling Setup** | Serena (MCP), agent settings, memory systems |
 | **Skills System** | Reusable workflows agents activate on demand (commit, review, brainstorm) |
 | **Branching & Worktree Workflow** | Parallel-safe isolation for humans and agents working simultaneously |
-| **Code Quality Gates** | Three tiers: pre-commit hooks, local CI, remote CI |
+| **Code Quality Gates** | Two tiers: local CI (before push) and remote CI (safety net) — same checks, same source of truth |
 | **Code Health Metrics** | Maintainability index, complexity, file size, duplication, quality ratchet |
 | **CI/CD Pipeline** | Single source of truth for checks, dev-first promotion, zero-rebuild deploys |
 | **Architecture Patterns** | Exception hierarchy, Unit of Work, Repository, task queue protocol |
@@ -53,7 +53,6 @@ examples/
 │   │       └── adversarial.md             # Failure scenario reviewer (conditional)
 │   └── brainstorming/SKILL.md             # Scope-adaptive brainstorming (Light/Standard/Deep)
 ├── config/
-│   ├── pre-commit-config.yaml             # prek pre-commit hooks
 │   ├── mcp.json                           # Serena MCP server config
 │   └── claude-settings.json               # Agent permissions
 └── docs/
@@ -98,14 +97,7 @@ These provide immediate value with minimal effort:
    cp examples/docs/Agent.md ./Agent.md
    ```
 
-2. **Set up pre-commit hooks.** Copy the config and install prek.
-   ```bash
-   cp examples/config/pre-commit-config.yaml ./.pre-commit-config.yaml
-   brew install j178/tap/prek  # or: pip install prek
-   prek install
-   ```
-
-3. **Set up local CI.** Copy the check definitions and runner script.
+2. **Set up local CI.** Copy the check definitions and runner script.
    ```bash
    cp examples/ci-checks.json ./ci-checks.json
    mkdir -p scripts
@@ -113,10 +105,11 @@ These provide immediate value with minimal effort:
    # Edit ci-checks.json to match your project's commands and paths
    ```
 
-4. **Run it.** Before every push:
+3. **Run it before every commit.** Your commit skill should invoke this automatically:
    ```bash
    python scripts/ci_check_local.py --fix
    ```
+   The script auto-fixes formatting/linting and validates everything else (types, tests, code health, migrations). The same script runs in your CI workflow — so "local passes" means "CI will pass."
 
 ### Phase 2: Quality Gates (Week 1-2)
 
@@ -189,7 +182,6 @@ This playbook was developed on a Python/FastAPI + React/TypeScript stack, but th
 | Duplication | jscpd | CPD, Simian |
 | Dead code | vulture | pylint unused-import |
 | Dependency check | deptry | pip-extra-reqs |
-| Pre-commit | prek | pre-commit, husky |
 | Task queue | SAQ | Celery, Dramatiq, Arq |
 | Migrations | Alembic | Django migrations, Flyway |
 | Code navigation | Serena (MCP) | — |

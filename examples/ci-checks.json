@@ -56,7 +56,7 @@
         },
         {
           "name": "TypeScript",
-          "cmd": "npx tsc --noEmit"
+          "cmd": "npx tsc -b --noEmit"
         },
         {
           "name": "Knip (unused code)",

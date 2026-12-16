@@ -137,7 +137,14 @@ git worktree remove "$WORKTREE_PATH"
 
 If `ci_check_local.py` fails repeatedly on the same check:
 - Run the specific check in isolation: `uv run python scripts/ci_check_local.py --check "Check Name"`
-- Check if the issue is pre-existing: `git stash && uv run python scripts/ci_check_local.py && git stash pop`
+- Check if the issue is pre-existing by running the check on a clean copy of `dev`:
+  ```bash
+  git fetch origin dev
+  git worktree add --detach ../project-check-dev origin/dev
+  (cd ../project-check-dev && uv run python scripts/ci_check_local.py --check "Check Name")
+  git worktree remove --force ../project-check-dev
+  ```
+  Don't use `git stash` for this. All worktrees share one stash, so another agent can pop your changes.
 
 Common fixes:
 - **Ruff format/check**: The `--fix` flag handles most issues. For remaining errors, fix them manually.

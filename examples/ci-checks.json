@@ -63,8 +63,8 @@
           "cmd": "npx knip --no-progress"
         },
         {
-          "name": "Jest tests",
-          "cmd": "npm test -- --ci"
+          "name": "Vitest",
+          "cmd": "npx vitest run"
         },
         {
           "name": "UI code health",

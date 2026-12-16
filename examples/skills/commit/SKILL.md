@@ -144,7 +144,7 @@ Common fixes:
 - **Mypy**: Fix type errors in the reported files.
 - **ESLint/TypeScript**: Fix issues in the UI directory.
 - **Code health**: Decompose files that exceed size limits.
-- **Jest/Pytest**: Fix failing tests — do not skip them.
+- **Vitest/Pytest**: Fix failing tests — do not skip them.
 
 If `gh pr create` fails:
 - **Not logged in**: Run `gh auth login`

@@ -49,9 +49,9 @@ def find_heads() -> set[str]:
 
 def main() -> int:
     if not MIGRATIONS_DIR.exists():
-        print(f"WARNING: migrations directory not found at {MIGRATIONS_DIR}")
-        print("Skipping migration head check.")
-        return 0
+        print(f"ERROR: migrations directory not found at {MIGRATIONS_DIR}")
+        print("Adapt MIGRATIONS_DIR, or remove this check if you don't use Alembic.")
+        return 1
 
     heads = find_heads()
     if len(heads) == 1:

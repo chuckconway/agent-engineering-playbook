@@ -8,7 +8,7 @@ metadata:
 
 # Commit, PR, and Cleanup Skill
 
-Commit staged changes, push to the remote, create a pull request to `dev`, and clean up the worktree. Pre-commit hooks automatically run formatting, linting, and type checking when you commit.
+Commit staged changes, push to the remote, create a pull request to `dev`, and clean up the worktree.
 
 ## Usage
 
@@ -56,10 +56,13 @@ uv run python scripts/ci_check_local.py --fix
 
 If checks fail after auto-fix, manually fix the remaining issues and re-run until all checks pass. **Do not proceed until all checks pass.**
 
-### Step 4: Stage All Changes
+### Step 4: Stage Your Changes
+
+Stage the files you changed by name, then check what you're about to commit for secrets and leftovers:
 
 ```bash
-git add -A
+git add path/to/file
+git diff --cached
 ```
 
 ### Step 5: Generate Commit Message

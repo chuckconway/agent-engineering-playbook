@@ -59,6 +59,21 @@ def _should_exclude(filepath: str) -> bool:
     return bool(set(Path(filepath).parts) & EXCLUDE_PARTS)
 
 
+def _radon(*args: str) -> dict:
+    """Run radon and return its JSON report.
+
+    Exits if radon fails or the scan path has no Python files. Otherwise a missing
+    tool or a wrong path would look the same as clean code.
+    """
+    if not any(Path(SCAN_PATH).rglob("*.py")):
+        sys.exit(f"ERROR: no Python files in {SCAN_PATH}. Is SCAN_PATH right?")
+    cmd = [sys.executable, "-m", "radon", *args, SCAN_PATH]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0 or not result.stdout.strip():
+        sys.exit(f"ERROR: radon failed. Is it installed?\n{result.stderr.strip()}")
+    return json.loads(result.stdout)
+
+
 def check_maintainability() -> list[str]:
     """Return violations where MI grade is below minimum.
 
@@ -68,12 +83,7 @@ def check_maintainability() -> list[str]:
       C (0-9) = Needs improvement
       D/F (<0) = Unmaintainable
     """
-    cmd = ["python", "-m", "radon", "mi", "-j", "-n", MI_MIN_GRADE, SCAN_PATH]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if not result.stdout.strip():
-        return []
-
-    data = json.loads(result.stdout)
+    data = _radon("mi", "-j", "-n", MI_MIN_GRADE)
     violations = []
     for filepath, info in data.items():
         if _should_exclude(filepath):
@@ -96,12 +106,7 @@ def check_complexity() -> list[str]:
       D (21-30) = Too complex
       E/F (31+) = Untestable
     """
-    cmd = ["python", "-m", "radon", "cc", "-j", "-n", "D", SCAN_PATH]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if not result.stdout.strip():
-        return []
-
-    data = json.loads(result.stdout)
+    data = _radon("cc", "-j", "-n", "D")
     violations = []
     for filepath, blocks in data.items():
         if _should_exclude(filepath):
@@ -121,12 +126,7 @@ def check_complexity() -> list[str]:
 
 def check_file_sloc(max_sloc: int) -> list[str]:
     """Return violations where any file exceeds the SLOC limit."""
-    cmd = ["python", "-m", "radon", "raw", "-j", SCAN_PATH]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if not result.stdout.strip():
-        return []
-
-    data = json.loads(result.stdout)
+    data = _radon("raw", "-j")
     violations = []
     for filepath, info in data.items():
         if _should_exclude(filepath):
@@ -146,12 +146,7 @@ def check_aggregate_complexity(max_agg: int) -> list[str]:
     This catches files where each function is individually acceptable
     but the file as a whole is too complex (e.g., 20 functions at CC 8 each).
     """
-    cmd = ["python", "-m", "radon", "cc", "-j", SCAN_PATH]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if not result.stdout.strip():
-        return []
-
-    data = json.loads(result.stdout)
+    data = _radon("cc", "-j")
     violations = []
     for filepath, blocks in data.items():
         if _should_exclude(filepath):
@@ -197,6 +192,9 @@ def check_duplication(max_pct: float) -> list[str]:
     cannot hide behind low duplication elsewhere.
     """
     violations: list[str] = []
+
+    if not any(Path(area).is_dir() for area in DUPLICATION_AREAS):
+        sys.exit("ERROR: none of DUPLICATION_AREAS exists. Adapt it to your project.")
 
     for area in DUPLICATION_AREAS:
         if not Path(area).is_dir():

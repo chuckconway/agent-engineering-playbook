@@ -75,7 +75,8 @@ Always use the expand/contract pattern for schema changes.
 | Skill | When to Use |
 |-------|-------------|
 | `/commit` | Every commit |
-| `code-review` | After features, before merge |
+| `/code-review` (built in) | After features, before merge |
+| `persona-review` | When a change needs checking against this project's rules |
 | `brainstorming` | Before creative work |
 
 ## Compound Learning

@@ -1,5 +1,5 @@
 ---
-name: code-review
+name: persona-review
 description: "Multi-persona code review with parallel specialized reviewers and structured findings. Dispatches correctness, testing, and project-standards reviewers (always-on) plus conditional security and adversarial reviewers."
 metadata:
   version: "1.0"
@@ -43,7 +43,7 @@ Write a 2-3 line summary of what was implemented and why. This shapes reviewer f
 |----------|-------|
 | **correctness** | Logic errors, edge cases, state bugs, error propagation |
 | **testing** | Coverage gaps, weak assertions, brittle tests |
-| **project-standards** | Agent.md compliance, architecture rules, naming conventions |
+| **project-standards** | AGENTS.md compliance, architecture rules, naming conventions |
 
 ### Conditional Reviewers
 

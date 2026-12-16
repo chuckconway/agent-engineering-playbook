@@ -29,7 +29,7 @@ good_example()
 ## The Rule Going Forward
 
 State the pattern to follow (and anti-pattern to avoid) as a clear directive.
-This should be copy-pasteable into Agent.md if the lesson gets promoted.
+This should be copy-pasteable into AGENTS.md if the lesson gets promoted.
 
 ## Related Files
 

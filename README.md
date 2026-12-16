@@ -15,7 +15,7 @@ A comprehensive guide covering 14 areas of engineering process, written for a ju
 | Section | What It Covers |
 |---------|---------------|
 | **Philosophy & Principles** | Quality ratchet, local CI = remote CI, compound learning, honest opposition, proving it works |
-| **Agent.md as Project Constitution** | The single file that makes every agent session productive |
+| **AGENTS.md as Project Constitution** | The single file that makes every agent session productive |
 | **Agent Tooling Setup** | Agent settings, memory |
 | **Skills System** | Reusable workflows agents activate on demand (commit, review, brainstorm) |
 | **Branching & Worktree Workflow** | Parallel-safe isolation for humans and agents working simultaneously |
@@ -43,7 +43,7 @@ examples/
 │   └── check_migration_heads.py           # Alembic migration head validator
 ├── skills/
 │   ├── commit/SKILL.md                    # Commit -> push -> PR -> cleanup workflow
-│   ├── code-review/
+│   ├── persona-review/
 │   │   ├── SKILL.md                       # Multi-persona review orchestration
 │   │   ├── findings-schema.md             # Structured findings format
 │   │   └── personas/                      # 5 specialized reviewer personas
@@ -56,7 +56,7 @@ examples/
 ├── config/
 │   └── claude-settings.json               # Agent permissions
 └── docs/
-    ├── Agent.md                           # Starter project constitution
+    ├── AGENTS.md                          # Starter project constitution
     └── lessons-learned/
         ├── README.md                      # Lesson index template
         └── TEMPLATE.md                    # Individual lesson template
@@ -80,11 +80,11 @@ Without a structured process, AI-assisted development creates these problems:
 
 | Problem | Solution | Playbook Section |
 |---------|----------|-----------------|
-| Inconsistent quality | **Agent.md** — a project constitution every agent session reads | [Section 2](playbook.md#2-agentmd-as-project-constitution) |
+| Inconsistent quality | **AGENTS.md** — a project constitution every agent session reads | [Section 2](playbook.md#2-agentsmd-as-project-constitution) |
 | No institutional memory | **Memory** + **compound learning loop** | [Section 3](playbook.md#3-agent-tooling-setup), [Section 11](playbook.md#11-documentation-infrastructure) |
 | CI whack-a-mole | **Local CI = Remote CI** — same checks, catch everything before push | [Section 6](playbook.md#6-code-quality-gates) |
 | Silent quality debt | **Quality ratchet** — metrics can only improve, never regress | [Section 7](playbook.md#7-code-health-metrics--quality-ratchet) |
-| Debugging knowledge lost | **Lessons-learned** docs that feed back into Agent.md rules | [Section 11](playbook.md#11-documentation-infrastructure) |
+| Debugging knowledge lost | **Lessons-learned** docs that feed back into AGENTS.md rules | [Section 11](playbook.md#11-documentation-infrastructure) |
 
 ## Quick Start
 
@@ -92,9 +92,9 @@ Without a structured process, AI-assisted development creates these problems:
 
 These provide immediate value with minimal effort:
 
-1. **Copy `Agent.md`** to your project root. Edit it to match your conventions.
+1. **Copy `AGENTS.md`** to your project root. Edit it to match your conventions.
    ```bash
-   cp examples/docs/Agent.md ./CLAUDE.md   # the name Claude Code reads; other tools use others
+   cp examples/docs/AGENTS.md ./AGENTS.md
    ```
 
 2. **Set up local CI.** Copy the check definitions and runner script.
@@ -113,30 +113,30 @@ These provide immediate value with minimal effort:
 
 ### Phase 2: Quality Gates (Week 1-2)
 
-5. Copy `scripts/check_code_health.py` and add to your `ci-checks.json`
-6. Create `.type-ignore-threshold` with your current count
-7. Have your CI workflow run `ci_check_local.py`, so both places use the same list
+4. Copy `scripts/check_code_health.py` and add to your `ci-checks.json`
+5. Create `.type-ignore-threshold` with your current count
+6. Have your CI workflow run `ci_check_local.py`, so both places use the same list
 
 ### Phase 3: Skills & Documentation (Week 2-4)
 
-8. Copy `examples/skills/commit/` and `examples/skills/code-review/` to `.claude/skills/` in your project
-9. Start `docs/lessons-learned/` after your first non-trivial debugging session
-10. Adapt `.claude/skills/code-review/personas/project-standards.md` to your conventions
+7. Copy `examples/skills/commit/` and `examples/skills/persona-review/` to `.claude/skills/` in your project
+8. Start `docs/lessons-learned/` after your first non-trivial debugging session
+9. Adapt `.claude/skills/persona-review/personas/project-standards.md` to your conventions
 
 ### Phase 4: Advanced (Month 2+)
 
-11. Add `quality_delta.py` for PR regression checks
-12. Add brainstorming skill for design workflows
+10. Add `quality_delta.py` for PR regression checks
+11. Add brainstorming skill for design workflows
 
 See the full [Adoption Roadmap](playbook.md#14-adoption-roadmap) for details.
 
 ## Key Concepts
 
-### Agent.md — The Project Constitution
+### AGENTS.md — The Project Constitution
 
 A markdown file at your project root that AI coding agents read at the start of every session. It defines rules, conventions, and architectural decisions. Without it, every session starts from zero. With it, the agent knows your branching strategy, testing conventions, exception hierarchy, and file size limits from the first message.
 
-For Claude Code, this file is named `CLAUDE.md`. For other agents, adapt the name to whatever your tool reads (e.g., `.cursorrules`, `.github/copilot-instructions.md`). The content is the same — the playbook uses the generic name `Agent.md`.
+Claude Code, Codex, Cursor, and others read `AGENTS.md`. Claude Code skips it if the project also has a `CLAUDE.md`, unless that file imports it. See [Section 2](playbook.md#2-agentsmd-as-project-constitution).
 
 ### The Quality Ratchet
 
@@ -153,7 +153,7 @@ A single `ci-checks.json` file defines every check. You run it with `ci_check_lo
 
 ### Multi-Persona Code Review
 
-Five specialized reviewers dispatched in parallel, each focused on what it's best at:
+Claude Code's built-in `/code-review` covers most reviews. The `persona-review` skill adds checks for your own rules, with up to five specialized reviewers in parallel, each focused on what it's best at:
 - **Correctness** — logic errors, edge cases, state bugs
 - **Testing** — coverage gaps, weak assertions
 - **Project Standards** — convention compliance
@@ -167,7 +167,7 @@ Each reviewer has a persona document defining what to hunt for, what to ignore, 
 A three-step loop that makes your codebase smarter over time:
 1. **Consult** — Before starting work, search `docs/lessons-learned/`
 2. **Capture** — After resolving a non-trivial bug, write a lesson
-3. **Promote** — When a lesson recurs, elevate it to a rule in Agent.md
+3. **Promote** — When a lesson recurs, elevate it to a rule in AGENTS.md
 
 ### Prove It Works
 
@@ -184,11 +184,11 @@ This playbook was developed on a Python/FastAPI + React/TypeScript stack, but th
 | Component | Used Here | Alternatives |
 |-----------|-----------|-------------|
 | Python linter/formatter | ruff | black + flake8, pylint |
-| Type checker | mypy | pyright, pytype |
+| Type checker | mypy | pyright, ty, pyrefly |
 | Code metrics | radon | wily, complexipy |
 | Duplication | jscpd | CPD, Simian |
 | Dead code | vulture | pylint unused-import |
-| Dependency check | deptry | pip-extra-reqs |
+| Dependency check | deptry | pip-check-reqs |
 | Task queue | SAQ | Celery, Dramatiq, Arq |
 | Migrations | Alembic | Django migrations, Flyway |
 | Agent | Claude Code | Cursor, Copilot, Aider |

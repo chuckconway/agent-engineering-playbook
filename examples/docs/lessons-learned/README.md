@@ -20,9 +20,9 @@ Do NOT write a lesson for:
 - One-off configuration issues
 - Things already well-documented in library docs
 
-## When to Promote to Agent.md
+## When to Promote to AGENTS.md
 
-A lesson should become a rule in Agent.md when:
+A lesson should become a rule in AGENTS.md when:
 - The mistake has occurred more than once
 - It involves a project-specific convention that isn't obvious
 - Violating it causes production issues or hard-to-debug failures

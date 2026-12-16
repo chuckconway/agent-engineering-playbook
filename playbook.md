@@ -11,7 +11,7 @@ This playbook documents every process, tool, and convention that makes our engin
 ## Table of Contents
 
 1. [Philosophy & Principles](#1-philosophy--principles)
-2. [Agent.md as Project Constitution](#2-agentmd-as-project-constitution)
+2. [AGENTS.md as Project Constitution](#2-agentsmd-as-project-constitution)
 3. [Agent Tooling Setup](#3-agent-tooling-setup)
 4. [Skills System](#4-skills-system)
 5. [Branching & Worktree Workflow](#5-branching--worktree-workflow)
@@ -84,7 +84,7 @@ When you spend 2 hours tracking down a bug and discover that SAQ's default timeo
 **The loop:**
 1. **Consult** — Before starting work, search `docs/lessons-learned/` for relevant prior knowledge.
 2. **Capture** — After resolving a non-trivial bug, write a lesson-learned document.
-3. **Promote** — When a lesson has been violated more than once, elevate it to a rule in `Agent.md`.
+3. **Promote** — When a lesson has been violated more than once, elevate it to a rule in `AGENTS.md`.
 
 This creates a compounding effect: the codebase gets smarter over time. A lesson captured today prevents the same mistake tomorrow, next month, and next year.
 
@@ -116,25 +116,31 @@ We learned this from our own [blueprint](https://github.com/chuckconway/ai-agent
 - **Make every check fail once.** When you add a check, plant the problem it should catch and watch it fail. Do the same with a regression test: take the fix out and run it.
 - **Finding nothing to check is a failure.** Ours passed when a path was wrong or a tool wasn't installed. "0 problems in 0 files" must not be green.
 - **Don't trust names.** A setting called `requires_approval` looked like a safety feature, and nothing enforced it. Search for what uses a setting before you rely on it.
+- **Have the agent use the app.** In Claude Code, `/run` starts your app and `/verify` checks a change in it. Run `/run-skill-generator` once to record how your app starts.
 - **Try the real thing before you call it done.** Our stand-in for the AI model passed every test. The first real model showed a serious bug within minutes ([Section 13.4](#134-conversation-history)).
 
 ---
 
-## 2. Agent.md as Project Constitution
+## 2. AGENTS.md as Project Constitution
 
-`Agent.md` is the single most important file in the entire process. It's a project-level instruction file that AI agents (Claude Code) read at the start of every session. Think of it as the project's constitution — it defines the rules, conventions, and architectural decisions that every contributor (human or AI) must follow.
+`AGENTS.md` is the single most important file in the entire process. It's a project-level instruction file that AI agents read at the start of every session. Think of it as the project's constitution — it defines the rules, conventions, and architectural decisions that every contributor (human or AI) must follow.
 
-**Claude Code reads this file only if it's named `CLAUDE.md`.** This playbook says `Agent.md` because other tools use other names. Use the one your tool looks for.
+**Claude Code, Codex, Cursor, and others all read `AGENTS.md`,** so one file serves every tool. Two things to know about Claude Code:
+
+- It needs version 2.1.277 or later.
+- If there's also a `CLAUDE.md` or `CLAUDE.local.md`, it reads that and skips `AGENTS.md`. To use both, make the first line of `CLAUDE.md` an import: `@AGENTS.md`.
+
+If your project already has a `CLAUDE.md` and only uses Claude Code, there's no need to rename it. To check which file was loaded, run `/memory`.
 
 ### 2.1 Why It Matters
 
-Without `Agent.md`, every agent session starts from zero. The agent doesn't know your branching strategy, your testing conventions, your exception hierarchy, or your file size limits. It will make reasonable guesses — but "reasonable" varies wildly, and you'll spend time correcting the same mistakes over and over.
+Without `AGENTS.md`, every agent session starts from zero. The agent doesn't know your branching strategy, your testing conventions, your exception hierarchy, or your file size limits. It will make reasonable guesses — but "reasonable" varies wildly, and you'll spend time correcting the same mistakes over and over.
 
-With `Agent.md`, every session starts with full context. The agent knows to use worktrees, knows to run `ci_check_local.py` before committing, knows that `lazy="raise"` is required on all SQLAlchemy relationships, and knows that functions should be under 20 lines.
+With `AGENTS.md`, every session starts with full context. The agent knows to use worktrees, knows to run `ci_check_local.py` before committing, knows that `lazy="raise"` is required on all SQLAlchemy relationships, and knows that functions should be under 20 lines.
 
 ### 2.2 What Goes In It
 
-`Agent.md` should contain **rules and conventions that aren't obvious from the code itself**. It should NOT contain documentation that duplicates the code or that changes frequently.
+`AGENTS.md` should contain **rules and conventions that aren't obvious from the code itself**. It should NOT contain documentation that duplicates the code or that changes frequently.
 
 **Include:**
 - Branching strategy and merge workflow
@@ -156,7 +162,7 @@ With `Agent.md`, every session starts with full context. The agent knows to use 
 
 ### 2.3 Starter Template
 
-Here's a starter `Agent.md` you can adapt for a new project. This covers the essential sections — add more as your project grows:
+Here's a starter `AGENTS.md` you can adapt for a new project. This covers the essential sections — add more as your project grows:
 
 ```markdown
 # Project Rules
@@ -222,17 +228,17 @@ Always use the expand/contract pattern for schema changes.
 - Phase 3 (Contract): Backfill, add constraints, drop deprecated columns.
 ```
 
-### 2.4 Maintaining Agent.md
+### 2.4 Maintaining AGENTS.md
 
-`Agent.md` is a living document. Update it when:
+`AGENTS.md` is a living document. Update it when:
 - You discover a convention that isn't documented and causes mistakes
 - A lesson-learned gets promoted to a rule (see [Documentation Infrastructure](#11-documentation-infrastructure))
 - You adopt a new tool or workflow
 - A section becomes outdated
 
-**Keep it short: about 250 lines.** It loads into every session, so each line costs tokens and competes for attention. We cut ours from 511 lines to 232, mostly general advice that a current model follows anyway. Keep what's specific to your project, and move details into linked documents (e.g., `ARCHITECTURE.md`, `docs/SYSTEM_OVERVIEW.md`).
+**Keep it short: under 200 lines.** That's the target in [Claude Code's docs](https://code.claude.com/docs/en/memory). It loads into every session, so each line costs tokens and competes for attention. We cut ours from 511 lines to 232, mostly general advice that a current model follows anyway. Keep what's specific to your project, and move details into linked documents (e.g., `ARCHITECTURE.md`, `docs/SYSTEM_OVERVIEW.md`). In Claude Code, rules that matter for only part of the code can go in `.claude/rules/` with a list of paths. They load only when the agent works on those files.
 
-**Keep it true.** The agent believes this file. Ours described classes, modules, and helpers that didn't exist, and an agent told to use them will invent them or waste time looking. When a PR changes something the file describes, change the file in the same PR. Now and then, check every path and name in it against the code. A short script can do most of that, and it found 11 wrong ones in our docs.
+**Keep it true.** The agent believes this file. Ours described classes, modules, and helpers that didn't exist, and an agent told to use them will invent them or waste time looking. When a PR changes something the file describes, change the file in the same PR. Now and then, check every path and name in it against the code. A short script can do most of that, and it found 11 wrong ones in our docs. Claude Code's `/doctor prompt-audit` also looks for outdated and conflicting instructions.
 
 ---
 
@@ -322,7 +328,7 @@ Skills are reusable, documented workflows that agents can activate on demand. Th
 
 ### 4.1 Why Skills
 
-Without skills, you'd write the same instructions in `Agent.md` for every workflow: "when committing, first run CI checks, then stage files, then commit with conventional format, then push, then create a PR..." That makes `Agent.md` enormous and hard to maintain.
+Without skills, you'd write the same instructions in `AGENTS.md` for every workflow: "when committing, first run CI checks, then stage files, then commit with conventional format, then push, then create a PR..." That makes `AGENTS.md` enormous and hard to maintain.
 
 Skills solve this with **progressive disclosure**:
 1. **Discovery** — At startup, the agent loads only the skill name and description (one line each)
@@ -343,7 +349,7 @@ Every skill follows this structure:
 │   └── SKILL.md                  # Commit workflow instructions
 ├── brainstorming/
 │   └── SKILL.md                  # Brainstorming process
-├── code-review/
+├── persona-review/
 │   ├── SKILL.md                  # Review orchestration
 │   ├── findings-schema.md        # JSON schema for findings
 │   └── personas/
@@ -423,7 +429,7 @@ For common issues, see [references/troubleshooting.md](references/troubleshootin
 
 ### 4.4 The Six Essential Skills
 
-These are the skills we've found most valuable. Start with **commit** and **code-review**; add others as needed.
+These are the skills we've found most valuable. Start with **commit**; add others as needed.
 
 #### 1. Commit (`/commit`)
 
@@ -437,17 +443,21 @@ The most important skill. Every commit goes through this process:
 
 **Why it matters:** Without this skill, commits are inconsistent. Some have lint errors, some don't follow conventional commits, some skip CI checks. This skill makes every commit uniform.
 
-#### 2. Code Review (Multi-Persona)
+#### 2. Code Review
 
-Our most sophisticated skill. It dispatches five specialized reviewers in parallel:
+**Start with what Claude Code includes.** `/code-review` looks for bugs in your changes, and `/security-review` looks for vulnerabilities. You don't have to write or maintain anything.
+
+**Add your own review when you need your own rules checked.** Our `persona-review` skill runs up to five specialized reviewers in parallel:
 
 - **Correctness** — Logic errors, edge cases, state bugs, error propagation
 - **Testing** — Coverage gaps, weak assertions, brittle tests
-- **Project Standards** — Agent.md compliance, architecture rules, naming
+- **Project Standards** — AGENTS.md compliance, architecture rules, naming
 - **Security** (conditional) — Injection, auth, data exposure, input validation
 - **Adversarial** (conditional) — Failure scenarios, assumption violations, abuse cases
 
 Each reviewer uses a persona document that defines what to look for. Findings are merged, deduplicated, and sorted by severity (P0-P3). Only findings with confidence ≥ 0.60 are reported.
+
+**Don't name it `code-review`.** A project skill replaces the built-in one with the same name, so you'd lose `/code-review`.
 
 **Why it matters:** A single reviewer can't catch everything. Multiple specialized reviewers catch different categories of issues, and the structured findings format prevents "LGTM" reviews.
 
@@ -476,7 +486,7 @@ claude plugins install superpowers@claude-plugins-official
 
 > **Do you still need it?** AI models have improved to the point where it's unclear whether Superpowers is still beneficial. Current models often do what it teaches without being told, and its instructions add tokens and extra steps to every session. Start without it. If you see the agent keep skipping something the plugin enforces, such as testing first, try it and compare the results.
 
-**If you use it alongside your own skills,** tell the agent which one wins. Document it in `Agent.md`:
+**If you use it alongside your own skills,** tell the agent which one wins. Document it in `AGENTS.md`:
 
 ```markdown
 ### Skill Overrides
@@ -484,7 +494,7 @@ claude plugins install superpowers@claude-plugins-official
 | Task | Use this | NOT this |
 |------|----------|----------|
 | Brainstorming | `brainstorming` (project skill) | `superpowers:brainstorming` |
-| Code review | `code-review` (project skill) | `superpowers:requesting-code-review` |
+| Code review | `persona-review` (project skill) | `superpowers:requesting-code-review` |
 ```
 
 ### 4.6 Creating Your Own Skills
@@ -496,7 +506,7 @@ Follow the [Agent Skills v1.0 specification](https://agentskills.io):
 3. Add helper scripts in `scripts/` (make them executable with `chmod +x`)
 4. Add detailed reference docs in `references/` for edge cases
 5. Start the agent and check that the skill is listed
-6. Reference the skill in `Agent.md` so people know it exists
+6. Reference the skill in `AGENTS.md` so people know it exists
 
 **Best practices:**
 - Keep `SKILL.md` under 500 lines — move details to `references/`
@@ -637,6 +647,14 @@ Examples of single tasks:
 - Fixing lint errors from your own changes
 
 **Rule of thumb:** If it gets one commit message or one PR title, it's one task.
+
+### 5.6 Claude Code's Built-In Worktrees
+
+`claude --worktree <name>` creates a worktree under `.claude/worktrees/` and starts a session in it.
+
+**It starts from the repository's default branch,** usually `main`, and you can't set it to another one by name. If `main` is your default and you work from `dev`, create worktrees with git as shown above, or make `dev` the default branch on GitHub.
+
+**A new worktree has no `.env`,** because git ignores that file. For worktrees Claude Code creates, list the ignored files to copy in `.worktreeinclude`, in the same format as `.gitignore`. For worktrees you create with git, copy them yourself.
 
 ---
 
@@ -1334,7 +1352,7 @@ class SoftDeleteRepository[T: DeclarativeBase](BaseRepository[T]):
         return result.scalar_one_or_none()
 
     async def soft_delete(self, entity: T) -> None:
-        entity.deleted_at = datetime.utcnow()
+        entity.deleted_at = datetime.now(UTC)  # utcnow() is deprecated; use a timezone-aware column
         await self.session.flush()
 ```
 
@@ -1711,7 +1729,7 @@ Links to relevant source files.
 - One-off configuration issues
 - Things already well-documented in library docs
 
-**Promotion to Agent.md:** When a lesson has been violated more than once or causes production issues, promote it to a rule in `Agent.md` with a concise summary and link back to the full lesson.
+**Promotion to AGENTS.md:** When a lesson has been violated more than once or causes production issues, promote it to a rule in `AGENTS.md` with a concise summary and link back to the full lesson.
 
 ### 11.3 Plans
 
@@ -1944,7 +1962,7 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 **Set up these first — they provide immediate value with minimal effort:**
 
-1. **Create `Agent.md`** — Start with the [starter template](#23-starter-template). Add your branching strategy, code style rules, and testing conventions. This immediately makes agent-assisted development more effective.
+1. **Create `AGENTS.md`** — Start with the [starter template](#23-starter-template). Add your branching strategy, code style rules, and testing conventions. This immediately makes agent-assisted development more effective.
 
 2. **Create `ci-checks.json`** — Define your checks. Start with just linting, formatting, and tests. Add more checks as you go.
 
@@ -1972,7 +1990,7 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 10. **Create `ARCHITECTURE.md`** — Document your package map and import boundaries. Add per-system architecture docs as systems grow complex.
 
-11. **Set up the code review skill** — Create reviewer personas. Start with correctness and testing; add security and adversarial later.
+11. **Review your changes** — Start with the built-in `/code-review`. Add the `persona-review` skill once you have conventions worth checking.
 
 ### Phase 4: Advanced Tooling (Month 2+)
 
@@ -2024,7 +2042,7 @@ When setting up a new project, create these files:
 
 ```
 project-root/
-├── Agent.md                          # Project constitution
+├── AGENTS.md                         # Project constitution
 ├── ARCHITECTURE.md                    # Package map and import rules
 ├── ci-checks.json                     # CI check definitions (single source of truth)
 ├── .type-ignore-threshold             # Hard ceiling for type suppressions
@@ -2034,7 +2052,7 @@ project-root/
 │   ├── settings.json                  # Agent permissions
 │   └── skills/
 │       ├── commit/SKILL.md            # Commit workflow
-│       ├── code-review/               # Multi-persona review
+│       ├── persona-review/            # Multi-persona review
 │       │   ├── SKILL.md
 │       │   ├── findings-schema.md
 │       │   └── personas/*.md

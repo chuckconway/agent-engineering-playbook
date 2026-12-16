@@ -18,7 +18,7 @@ examples/
 ├── skills/                                # Agent skill definitions
 │   ├── commit/
 │   │   └── SKILL.md                       # Commit → push → PR → cleanup workflow
-│   ├── code-review/
+│   ├── persona-review/
 │   │   ├── SKILL.md                       # Multi-persona review orchestration
 │   │   ├── findings-schema.md             # JSON schema for reviewer findings
 │   │   └── personas/
@@ -34,7 +34,7 @@ examples/
 │   └── claude-settings.json               # Claude Code permissions (.claude/settings.json)
 │
 └── docs/                                  # Documentation templates
-    ├── Agent.md                           # Starter Agent.md for a new project
+    ├── AGENTS.md                          # Starter AGENTS.md for a new project
     └── lessons-learned/
         ├── README.md                      # Lesson index template
         └── TEMPLATE.md                    # Individual lesson template
@@ -44,7 +44,7 @@ examples/
 
 ### Quick Start (Day 1)
 
-1. Copy `docs/Agent.md` to your project root as `CLAUDE.md`, or the name your agent reads
+1. Copy `docs/AGENTS.md` to your project root. If you already have a `CLAUDE.md`, add the rules there instead
 2. Copy `ci-checks.json` to your project root, and delete the checks you haven't set up yet. A check whose script or tool is missing fails
 3. Copy `scripts/ci_check_local.py` to `scripts/`
 4. Copy `skills/commit/SKILL.md` to `.claude/skills/commit/` in your project, the folder Claude Code reads — the agent uses this to run `ci_check_local.py --fix` before every commit
@@ -57,9 +57,9 @@ examples/
 
 ### Adding Skills (Week 2)
 
-8. Copy the rest of the `skills/` directory (`code-review/`, `brainstorming/`) to `.claude/skills/`
-9. Adapt `.claude/skills/code-review/personas/project-standards.md` to your conventions
-10. Add skill references to your `Agent.md`
+8. Copy the rest of the `skills/` directory (`persona-review/`, `brainstorming/`) to `.claude/skills/`
+9. Adapt `.claude/skills/persona-review/personas/project-standards.md` to your conventions
+10. Add skill references to your `AGENTS.md`
 
 ### Adding Quality Ratchet (Month 1)
 
@@ -83,8 +83,8 @@ These files contain `ADAPT` comments or project-specific placeholders:
 | `scripts/quality_delta.py` | `BASE_REF`, `NOQA_CEILING` |
 | `scripts/check_migration_heads.py` | `MIGRATIONS_DIR` |
 | `ci-checks.json` | Package names, directory paths |
-| `skills/code-review/personas/project-standards.md` | Your project's architecture rules |
-| `docs/Agent.md` | Everything — this is your project's constitution |
+| `skills/persona-review/personas/project-standards.md` | Your project's architecture rules |
+| `docs/AGENTS.md` | Everything — this is your project's constitution |
 
 ## Dependencies
 

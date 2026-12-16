@@ -218,93 +218,23 @@ Always use the expand/contract pattern for schema changes.
 
 ## 3. Agent Tooling Setup
 
-This section covers the tools that make agent-assisted development effective: Serena for semantic code navigation, Claude Code configuration, and the memory system. (Quality gates are handled by `ci_check_local.py` — see [Section 6](#6-code-quality-gates) — not by pre-commit hooks.)
+This section covers Claude Code's configuration and its memory. (Quality gates are handled by `ci_check_local.py` — see [Section 6](#6-code-quality-gates) — not by pre-commit hooks.)
 
-### 3.1 Serena (MCP Server for Semantic Code Navigation)
+### 3.1 Claude Code Configuration
 
-Serena is a Model Context Protocol (MCP) server that gives Claude Code semantic understanding of your codebase — not just text search, but actual symbol resolution, reference finding, and refactoring.
+Claude Code reads project-level settings from two files. They control permissions — what tools and commands the agent is allowed to run without asking.
 
-**What it provides:**
-- `find_symbol` — Find a class, function, or variable by name
-- `get_symbols_overview` — List all symbols in a file
-- `find_referencing_symbols` — Find all code that references a symbol
-- `replace_symbol_body` — Refactor a function's implementation
-- `rename_symbol` — Rename across the entire codebase
-- `insert_before_symbol` / `insert_after_symbol` — Add code relative to existing symbols
-
-**Why it matters:** Without Serena, the agent relies on grep and glob patterns to find code. With Serena, it understands code structure — it knows that `UserService.create` is a method on a class, not just a string that appears in files.
+- **`.claude/settings.json`** — Shared with the team. Commit it.
+- **`.claude/settings.local.json`** — Yours alone. Keep it out of git.
 
 #### Setup
 
-1. **Install Serena:**
-   ```bash
-   # Serena runs via uvx (no global install needed)
-   uvx --from git+https://github.com/oraios/serena serena --version
-   ```
-
-2. **Configure MCP in your project:**
-
-   Create `.mcp.json` in your project root:
-   ```json
-   {
-     "mcpServers": {
-       "serena": {
-         "command": "uvx",
-         "args": [
-           "--from", "git+https://github.com/oraios/serena",
-           "serena", "start-mcp-server",
-           "--context", "claude-code",
-           "--project", "/absolute/path/to/your/project",
-           "--open-web-dashboard", "False"
-         ]
-       }
-     }
-   }
-   ```
-
-3. **Project configuration:**
-
-   On first run, Serena auto-generates `.serena/project.yml`:
-   ```yaml
-   project_name: "your-project"
-   languages:
-     - python
-   encoding: utf-8
-   ignore_all_files_in_gitignore: true
-   read_only: false
-   ```
-
-4. **Worktree activation:**
-
-   When you create a git worktree (see [Section 5](#5-branching--worktree-workflow)), Serena must be pointed at the new directory:
-   ```
-   # After creating worktree:
-   activate_project("/absolute/path/to/worktree")
-   ```
-   For faster indexing on first activation, copy the cache:
-   ```bash
-   cp -r .serena/cache ../your-worktree/.serena/cache
-   ```
-
-#### Serena Memories
-
-Serena has its own memory system (separate from Claude Code's). It stores architectural analysis in `.serena/memories/`. These memories help Serena understand system-level context — things like "the email system uses a pub/sub pattern" or "the chat system has a unified WebSocket connection."
-
-You don't need to manage these manually — Serena creates them as it analyzes your codebase. But be aware they exist, and add `.serena/memories/` to your `.gitignore` if you don't want them committed.
-
-### 3.2 Claude Code Configuration
-
-Claude Code reads project-level settings from `.claude/settings.local.json`. This file controls permissions — what tools and commands the agent is allowed to run without asking.
-
-#### Setup
-
-Create `.claude/settings.local.json`:
+Create `.claude/settings.json`:
 
 ```json
 {
   "permissions": {
     "allow": [
-      "mcp__serena__think_about_task_adherence",
       "Bash(git worktree add:*)"
     ]
   }
@@ -312,7 +242,6 @@ Create `.claude/settings.local.json`:
 ```
 
 **What to allow:**
-- Serena tools that are safe and frequently used
 - Git worktree creation (required for the branching workflow)
 
 **What NOT to allow (let the agent ask):**
@@ -321,22 +250,11 @@ Create `.claude/settings.local.json`:
 - Direct database access
 - Deployment commands
 
-#### Custom Commands
+#### Slash Commands
 
-You can define custom slash commands in `.claude/commands/`. For example, our `/commit` command lives at `.claude/commands/commit.md` and defines the full commit workflow with tool permissions.
+A skill is also a slash command. `.claude/skills/commit/SKILL.md` gives you `/commit`, so you don't need a separate command file. See [Section 4](#4-skills-system).
 
-```
-.claude/
-├── settings.local.json    # Project-level permissions
-└── commands/
-    └── commit.md          # /commit slash command definition
-```
-
-### 3.3 Memory Systems
-
-There are **two separate memory systems** in play, serving different purposes:
-
-#### Claude Code Memory (Cross-Session)
+### 3.2 Memory (Cross-Session)
 
 Claude Code has a persistent memory system stored in `~/.claude/projects/<project-path>/memory/`. These memories persist across conversation sessions and help the agent remember:
 
@@ -376,12 +294,6 @@ main worktree risks merge conflicts when multiple agents work concurrently.
 - [Always use a worktree](feedback_always_worktree.md) — Even docs need a worktree
 ```
 
-#### Serena Memory (Architectural)
-
-Serena stores its own memories in `.serena/memories/`. These are architectural analysis notes that help Serena understand system-level patterns. You don't manage these directly — Serena creates and updates them automatically.
-
-**Key difference:** Claude Code memory is about *process and people*. Serena memory is about *code structure and architecture*.
-
 ---
 
 ## 4. Skills System
@@ -401,11 +313,12 @@ This keeps the agent fast (small initial context) while giving it access to deta
 
 ### 4.2 Skill Directory Structure
 
+**Put skills in `.claude/skills/`.** That's where Claude Code looks. In our [blueprint](https://github.com/chuckconway/ai-agent-blueprint) they sat in a top-level `skills/` folder, so `/commit` didn't exist and nothing said so. To check yours, start Claude Code in the project and type `/`: each skill should be listed.
+
 Every skill follows this structure:
 
 ```
-skills/
-├── README.md                     # Overview of all skills
+.claude/skills/
 ├── commit/
 │   └── SKILL.md                  # Commit workflow instructions
 ├── brainstorming/
@@ -533,16 +446,17 @@ Scales ceremony based on task complexity:
 - **Database Operations** — How to connect to PostgreSQL, query data, understand schemas
 - **Kubernetes Deployment** — How to build, push, deploy, rollback, troubleshoot
 
-### 4.5 Superpowers (Built-in Claude Code Skills)
+### 4.5 Superpowers (Optional Plugin)
 
-Claude Code comes with built-in skills called "superpowers" — TDD, systematic debugging, verification before completion, etc. These are loaded automatically and provide general-purpose workflow disciplines.
+[Superpowers](https://github.com/obra/superpowers) is a Claude Code plugin that adds general workflows: test-driven development, systematic debugging, verification before completion, and others. It isn't part of Claude Code, so you install it yourself:
 
-**Key superpowers to be aware of:**
-- `superpowers:test-driven-development` — Write tests first, then implement
-- `superpowers:systematic-debugging` — Structured debugging process
-- `superpowers:verification-before-completion` — Verify your work before claiming done
+```bash
+claude plugins install superpowers@claude-plugins-official
+```
 
-**Overriding superpowers:** If your project needs a specialized version of a built-in skill, create a project skill with the same name. Document the override in `Agent.md`:
+> **Do you still need it?** AI models have improved to the point where it's unclear whether Superpowers is still beneficial. Current models often do what it teaches without being told, and its instructions add tokens and extra steps to every session. Start without it. If you see the agent keep skipping something the plugin enforces, such as testing first, try it and compare the results.
+
+**If you use it alongside your own skills,** tell the agent which one wins. Document it in `Agent.md`:
 
 ```markdown
 ### Skill Overrides
@@ -557,12 +471,12 @@ Claude Code comes with built-in skills called "superpowers" — TDD, systematic 
 
 Follow the [Agent Skills v1.0 specification](https://agentskills.io):
 
-1. Create the directory: `mkdir -p skills/my-skill/{scripts,references}`
+1. Create the directory: `mkdir -p .claude/skills/my-skill/{scripts,references}`
 2. Write `SKILL.md` with frontmatter and step-by-step instructions
 3. Add helper scripts in `scripts/` (make them executable with `chmod +x`)
 4. Add detailed reference docs in `references/` for edge cases
-5. Update `skills/README.md` with the new skill's entry
-6. Reference the skill in `Agent.md` so agents know it exists
+5. Start the agent and check that the skill is listed
+6. Reference the skill in `Agent.md` so people know it exists
 
 **Best practices:**
 - Keep `SKILL.md` under 500 lines — move details to `references/`
@@ -631,9 +545,6 @@ cd ../project-feat-user-auth
 pwd                  # Should show ../project-feat-user-auth
 git branch           # Should show * feat/user-auth
 git worktree list    # Should show both worktrees
-
-# 5. If using Serena, activate the project
-# (call Serena's activate_project tool with the absolute path)
 ```
 
 #### Working in the worktree
@@ -1916,7 +1827,7 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 3. **Set up the local CI runner** — Copy `scripts/ci_check_local.py` and adapt it for your project. The agent runs this before every commit via the commit skill.
 
-4. **Set up the commit skill** — Create `skills/commit/SKILL.md` that invokes `ci_check_local.py --fix` before every commit. This is what enforces quality gates — no pre-commit hooks needed.
+4. **Set up the commit skill** — Create `.claude/skills/commit/SKILL.md` that invokes `ci_check_local.py --fix` before every commit. This is what enforces quality gates — no pre-commit hooks needed.
 
 5. **Establish branching workflow** — Document your `dev` → `main` strategy. Start using worktrees if you have multiple developers or agents.
 
@@ -1934,27 +1845,25 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 **Add these as your first bugs and architectural decisions accumulate:**
 
-10. **Start `docs/lessons-learned/`** — Write your first lesson after your first non-trivial debugging session. The format will feel like overhead at first — it compounds quickly.
+9. **Start `docs/lessons-learned/`** — Write your first lesson after your first non-trivial debugging session. The format will feel like overhead at first — it compounds quickly.
 
-11. **Create `ARCHITECTURE.md`** — Document your package map and import boundaries. Add per-system architecture docs as systems grow complex.
+10. **Create `ARCHITECTURE.md`** — Document your package map and import boundaries. Add per-system architecture docs as systems grow complex.
 
-12. **Set up the code review skill** — Create reviewer personas. Start with correctness and testing; add security and adversarial later.
+11. **Set up the code review skill** — Create reviewer personas. Start with correctness and testing; add security and adversarial later.
 
 ### Phase 4: Advanced Tooling (Month 2+)
 
 **Add these when the project is mature enough to benefit:**
 
-13. **Set up quality delta** — Implement the PR regression check. This is powerful but requires enough code to have meaningful metrics.
+12. **Set up quality delta** — Implement the PR regression check. This is powerful but requires enough code to have meaningful metrics.
 
-14. **Set up Serena** — Configure the MCP server for semantic code navigation. Most valuable when the codebase is large enough that grep isn't sufficient.
+13. **Set up the brainstorming skill** — Implement scope-adaptive brainstorming with Lightweight/Standard/Deep tiers.
 
-15. **Set up the brainstorming skill** — Implement scope-adaptive brainstorming with Lightweight/Standard/Deep tiers.
+14. **Add dead code detection (vulture)** — Create the whitelist, add to CI.
 
-16. **Add dead code detection (vulture)** — Create the whitelist, add to CI.
+15. **Add unused dependency detection (deptry)** — Add to CI.
 
-17. **Add unused dependency detection (deptry)** — Add to CI.
-
-18. **Create operational skills** — Local development, database operations, deployment skills as your infrastructure needs grow.
+16. **Create operational skills** — Local development, database operations, deployment skills as your infrastructure needs grow.
 
 ### What to Skip
 
@@ -1962,7 +1871,7 @@ Not everything in this playbook will apply to every project:
 
 - **Gitea CI CLI** — Only if you use self-hosted Gitea
 - **Kubernetes deployment skill** — Only if you deploy to Kubernetes
-- **Serena memories** — Only if you use Serena
+- **Superpowers** — Try working without it first (see [Section 4.5](#45-superpowers-optional-plugin))
 - **SAQ-specific patterns** — Adapt to your task queue (Celery, Dramatiq, etc.)
 - **Expand/contract migrations** — Only if you need zero-downtime deployments
 
@@ -1983,7 +1892,6 @@ If you take only one thing from this playbook, make it this: **local CI = remote
 | **vulture** | Dead code detection | `uvx vulture` (no install needed) |
 | **deptry** | Unused dependency detection | `uvx deptry` (no install needed) |
 | **jscpd** | Code duplication detection | `npx jscpd` (no install needed) |
-| **Serena** | Semantic code navigation (MCP) | `uvx --from git+https://github.com/oraios/serena` |
 | **gh** | GitHub CLI | `brew install gh` |
 | **knip** | Unused JS/TS code detection | `npx knip` (no install needed) |
 
@@ -1998,20 +1906,16 @@ project-root/
 ├── ci-checks.json                     # CI check definitions (single source of truth)
 ├── .type-ignore-threshold             # Hard ceiling for type suppressions
 ├── vulture_whitelist.py               # Dead code false positive suppressions
-├── .mcp.json                          # MCP server configuration (Serena)
 ├── env.example                        # Environment variable documentation
 ├── .claude/
-│   ├── settings.local.json            # Agent permissions
-│   └── commands/
-│       └── commit.md                  # /commit command definition
-├── skills/
-│   ├── README.md                      # Skills overview
-│   ├── commit/SKILL.md                # Commit workflow
-│   ├── code-review/                   # Multi-persona review
-│   │   ├── SKILL.md
-│   │   ├── findings-schema.md
-│   │   └── personas/*.md
-│   └── brainstorming/SKILL.md         # Scope-adaptive brainstorming
+│   ├── settings.json                  # Agent permissions
+│   └── skills/
+│       ├── commit/SKILL.md            # Commit workflow
+│       ├── code-review/               # Multi-persona review
+│       │   ├── SKILL.md
+│       │   ├── findings-schema.md
+│       │   └── personas/*.md
+│       └── brainstorming/SKILL.md     # Scope-adaptive brainstorming
 ├── scripts/
 │   ├── ci_check_local.py              # Local CI runner
 │   ├── check_code_health.py           # Code health metrics

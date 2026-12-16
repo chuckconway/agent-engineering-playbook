@@ -16,7 +16,7 @@ A comprehensive guide (1,400+ lines) covering 13 areas of engineering process, w
 |---------|---------------|
 | **Philosophy & Principles** | Quality ratchet, local CI = remote CI, compound learning, honest opposition |
 | **Agent.md as Project Constitution** | The single file that makes every agent session productive |
-| **Agent Tooling Setup** | Serena (MCP), agent settings, memory systems |
+| **Agent Tooling Setup** | Agent settings, memory |
 | **Skills System** | Reusable workflows agents activate on demand (commit, review, brainstorm) |
 | **Branching & Worktree Workflow** | Parallel-safe isolation for humans and agents working simultaneously |
 | **Code Quality Gates** | Two tiers: local CI (before push) and remote CI (safety net) — same checks, same source of truth |
@@ -53,7 +53,6 @@ examples/
 │   │       └── adversarial.md             # Failure scenario reviewer (conditional)
 │   └── brainstorming/SKILL.md             # Scope-adaptive brainstorming (Light/Standard/Deep)
 ├── config/
-│   ├── mcp.json                           # Serena MCP server config
 │   └── claude-settings.json               # Agent permissions
 └── docs/
     ├── Agent.md                           # Starter project constitution
@@ -81,7 +80,7 @@ Without a structured process, AI-assisted development creates these problems:
 | Problem | Solution | Playbook Section |
 |---------|----------|-----------------|
 | Inconsistent quality | **Agent.md** — a project constitution every agent session reads | [Section 2](playbook.md#2-agentmd-as-project-constitution) |
-| No institutional memory | **Memory systems** + **compound learning loop** | [Section 3](playbook.md#3-agent-tooling-setup), [Section 11](playbook.md#11-documentation-infrastructure) |
+| No institutional memory | **Memory** + **compound learning loop** | [Section 3](playbook.md#3-agent-tooling-setup), [Section 11](playbook.md#11-documentation-infrastructure) |
 | CI whack-a-mole | **Local CI = Remote CI** — same checks, catch everything before push | [Section 6](playbook.md#6-code-quality-gates) |
 | Silent quality debt | **Quality ratchet** — metrics can only improve, never regress | [Section 7](playbook.md#7-code-health-metrics--quality-ratchet) |
 | Debugging knowledge lost | **Lessons-learned** docs that feed back into Agent.md rules | [Section 11](playbook.md#11-documentation-infrastructure) |
@@ -119,15 +118,14 @@ These provide immediate value with minimal effort:
 
 ### Phase 3: Skills & Documentation (Week 2-4)
 
-8. Copy `skills/commit/` and `skills/code-review/` to your project
+8. Copy `examples/skills/commit/` and `examples/skills/code-review/` to `.claude/skills/` in your project
 9. Start `docs/lessons-learned/` after your first non-trivial debugging session
-10. Adapt `skills/code-review/personas/project-standards.md` to your conventions
+10. Adapt `.claude/skills/code-review/personas/project-standards.md` to your conventions
 
 ### Phase 4: Advanced (Month 2+)
 
 11. Add `quality_delta.py` for PR regression checks
-12. Set up Serena MCP for semantic code navigation
-13. Add brainstorming skill for design workflows
+12. Add brainstorming skill for design workflows
 
 See the full [Adoption Roadmap](playbook.md#13-adoption-roadmap) for details.
 
@@ -184,7 +182,6 @@ This playbook was developed on a Python/FastAPI + React/TypeScript stack, but th
 | Dependency check | deptry | pip-extra-reqs |
 | Task queue | SAQ | Celery, Dramatiq, Arq |
 | Migrations | Alembic | Django migrations, Flyway |
-| Code navigation | Serena (MCP) | — |
 | Agent | Claude Code | Cursor, Copilot, Aider |
 
 ## Contributing

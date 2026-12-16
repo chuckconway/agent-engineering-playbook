@@ -11,7 +11,7 @@ Usage:
     python scripts/check_migration_heads.py
 """
 
-import re
+import ast
 import sys
 from pathlib import Path
 
@@ -30,19 +30,19 @@ def find_heads() -> set[str]:
     down_revisions: set[str] = set()
 
     for migration_file in MIGRATIONS_DIR.glob("*.py"):
-        text = migration_file.read_text()
-
-        # Extract revision
-        rev_match = re.search(
-            r"^revision.*?=.*?['\"]([^'\"]+)['\"]", text, re.MULTILINE
-        )
-        if rev_match:
-            revisions.add(rev_match.group(1))
-
-        # Extract down_revision(s) — can be a single string or tuple
-        for line in text.splitlines():
-            if "down_revision" in line:
-                down_revisions.update(re.findall(r"['\"]([^'\"]+)['\"]", line))
+        for node in ast.parse(migration_file.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.Assign):
+                names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                names = [node.target.id]
+            else:
+                continue
+            if "revision" in names:
+                revisions.add(ast.literal_eval(node.value))
+            elif "down_revision" in names:
+                # None, one revision, or a tuple of them for a merge
+                parents = ast.literal_eval(node.value) or ()
+                down_revisions.update([parents] if isinstance(parents, str) else parents)
 
     return revisions - down_revisions
 

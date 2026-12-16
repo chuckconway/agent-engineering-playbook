@@ -45,8 +45,8 @@ examples/
 
 ### Quick Start (Day 1)
 
-1. Copy `docs/Agent.md` to your project root as `Agent.md`
-2. Copy `ci-checks.json` to your project root
+1. Copy `docs/Agent.md` to your project root as `CLAUDE.md`, or the name your agent reads
+2. Copy `ci-checks.json` to your project root, and delete the checks you haven't set up yet. A check whose script or tool is missing fails
 3. Copy `scripts/ci_check_local.py` to `scripts/`
 4. Copy `skills/commit/SKILL.md` to your project's skills directory — the agent uses this to run `ci_check_local.py --fix` before every commit
 

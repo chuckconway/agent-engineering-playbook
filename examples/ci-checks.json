@@ -64,7 +64,7 @@
         },
         {
           "name": "Jest tests",
-          "cmd": "npm test -- --ci --passWithNoTests"
+          "cmd": "npm test -- --ci"
         },
         {
           "name": "UI code health",

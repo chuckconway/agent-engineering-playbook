@@ -117,7 +117,9 @@ gh pr checks --watch --fail-fast
 
 If any check fails, fix, commit, push, and wait again.
 
-### Step 11: Clean Up Worktree
+### Step 11: Clean Up Worktree (After the Merge)
+
+Only once the PR is merged:
 
 ```bash
 WORKTREE_PATH=$(pwd)

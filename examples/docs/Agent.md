@@ -20,7 +20,7 @@ Authoritative reference for coding rules and conventions.
 - The `main` branch is for production releases only.
 - One worktree per task. Naming: `../project-<type>-<short-description>`.
 - Always pull latest `dev` before starting work.
-- Never update an existing PR — always create a new one for follow-up changes.
+- Don't add follow-up work to an existing PR; open a new one. Only push fixes it needs to pass CI.
 
 ## Architecture & Design
 

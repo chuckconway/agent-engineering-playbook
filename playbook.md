@@ -35,7 +35,7 @@ Before any tooling or configuration, understand the principles that drive every 
 
 **Core idea: quality metrics can only improve, never regress.**
 
-Every PR is compared against the merge base. If your PR adds a `# type: ignore` comment, the check fails — even if you're well below the project ceiling. If your PR introduces a function without type annotations, it fails. The ratchet only turns one direction.
+Every PR is compared against the merge base. If your PR adds a `# noqa` comment, the check fails — even if you're well below the project ceiling. If your PR introduces a function without type annotations, it fails. The ratchet only turns one direction.
 
 This sounds strict, but it's the single most effective tool for preventing technical debt accumulation. Without it, "just this once" becomes "always." With it, every PR leaves the codebase slightly better than it found it.
 
@@ -707,7 +707,7 @@ These rules prevent the most common worktree mistakes:
 
 4. **Always pull latest dev before creating a worktree.** Working against stale code wastes effort.
 
-5. **Never update an existing PR — always create a new one.** If a PR needs follow-up changes, create a new worktree, new branch, and new PR. This keeps each PR atomic and reviewable.
+5. **Don't add follow-up work to an existing PR.** Only push the fixes it needs to pass CI. For anything else, create a new worktree, new branch, and new PR. This keeps each PR atomic and reviewable.
 
 6. **When a user reports a bug, the PR is already merged.** Don't try to push to the old branch — create a new fix from `dev`.
 
@@ -818,7 +818,7 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
         },
         {
           "name": "Jest tests",
-          "cmd": "npm test -- --ci --passWithNoTests"
+          "cmd": "npm test -- --ci"
         },
         {
           "name": "UI code health",
@@ -837,7 +837,6 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
 - **`type`** — For built-in checks implemented in the runner script itself (like the type-ignore ratchet)
 - **`cwd`** — Working directory for a group of checks (e.g., UI checks run from the UI directory)
 - **`setup`** — One-time setup command for a group (e.g., `npm ci` before UI checks)
-- **`required`** — Set to `false` for optional checks that shouldn't block the commit
 - **`description`** — Human-readable description for `--list` output
 
 #### The Local CI Runner Script
@@ -1028,14 +1027,13 @@ The quality delta check runs on PRs only. It compares the current branch against
 - Fails if you introduced new complexity violations
 
 #### 4. Annotations
-- Checks type annotations on changed functions (ANN001, ANN201, ANN202)
-- Fails if any new or modified public function lacks type annotations
-- **You only need to annotate code you touched** — not the whole file
+- Checks type annotations in the files you changed (ANN001, ANN201, ANN202)
+- Fails if any function in them lacks type annotations
+- **It covers the whole file, not only your lines,** so each file you touch ends up annotated
 
 #### 5. Docstrings
-- Checks docstrings on changed classes and functions (D101, D102, D103)
-- Fails if any new or modified public symbol lacks a docstring
-- Same "only your changes" rule as annotations
+- Checks docstrings in the files you changed (D101, D102, D103)
+- Fails if any public class or function in them lacks a docstring
 
 **Running quality delta locally:**
 ```bash
@@ -1174,6 +1172,7 @@ Step 3: Create Version Tag
 # In your CI workflow (simplified)
 jobs:
   checks:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -1587,7 +1586,7 @@ def mock_db_session():
     session.rollback = AsyncMock()
     session.flush = AsyncMock()
     session.add = MagicMock()
-    session.delete = MagicMock()
+    session.delete = AsyncMock()
     session.close = AsyncMock()
     return session
 ```
@@ -1839,7 +1838,7 @@ Essential setup scripts for a new developer:
 git clone <repo-url>
 cd project
 uv sync --all-extras    # Python deps
-cd src/your-ui && npm ci  # UI deps
+(cd src/your-ui && npm ci)  # UI deps
 
 # 2. Start infrastructure (PostgreSQL + Redis)
 docker compose up -d postgres redis
@@ -1849,7 +1848,7 @@ cp env.example .env
 # Edit .env with your credentials
 
 # 4. Run database migrations
-alembic upgrade head
+uv run alembic upgrade head
 
 # 5. Start the API (hot-reload)
 uv run uvicorn src.your_package.main:app --reload --port 8000

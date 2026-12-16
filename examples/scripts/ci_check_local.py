@@ -441,6 +441,9 @@ def main() -> int:
     print()
 
     total = len(results)
+    if total == 0:
+        print(_red("No checks ran. Is the --check name right?"))
+        return 1
     passed = sum(1 for _, ok, _ in results if ok)
     failed = total - passed
 

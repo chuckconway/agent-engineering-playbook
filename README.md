@@ -95,7 +95,7 @@ These provide immediate value with minimal effort:
 
 1. **Copy `Agent.md`** to your project root. Edit it to match your conventions.
    ```bash
-   cp examples/docs/Agent.md ./Agent.md
+   cp examples/docs/Agent.md ./CLAUDE.md   # the name Claude Code reads; other tools use others
    ```
 
 2. **Set up local CI.** Copy the check definitions and runner script.

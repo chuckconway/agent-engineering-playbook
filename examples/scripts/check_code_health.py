@@ -21,6 +21,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # ──────────────────────────────────────────────
@@ -200,7 +201,7 @@ def check_duplication(max_pct: float) -> list[str]:
         if not Path(area).is_dir():
             continue
 
-        report_dir = f"/tmp/jscpd-report-{Path(area).name}"
+        report_dir = tempfile.mkdtemp(prefix="jscpd-")  # a fresh folder, so an old report can't pass for a new one
         result = _run_jscpd(area, report_dir)
 
         if isinstance(result, str):

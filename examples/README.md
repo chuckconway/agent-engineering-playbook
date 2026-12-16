@@ -31,8 +31,7 @@ examples/
 │       └── SKILL.md                       # Scope-adaptive brainstorming
 │
 ├── config/                                # Configuration files
-│   ├── mcp.json                           # Serena MCP server config (.mcp.json)
-│   └── claude-settings.json               # Claude Code permissions (.claude/settings.local.json)
+│   └── claude-settings.json               # Claude Code permissions (.claude/settings.json)
 │
 └── docs/                                  # Documentation templates
     ├── Agent.md                           # Starter Agent.md for a new project
@@ -48,7 +47,7 @@ examples/
 1. Copy `docs/Agent.md` to your project root as `CLAUDE.md`, or the name your agent reads
 2. Copy `ci-checks.json` to your project root, and delete the checks you haven't set up yet. A check whose script or tool is missing fails
 3. Copy `scripts/ci_check_local.py` to `scripts/`
-4. Copy `skills/commit/SKILL.md` to your project's skills directory — the agent uses this to run `ci_check_local.py --fix` before every commit
+4. Copy `skills/commit/SKILL.md` to `.claude/skills/commit/` in your project, the folder Claude Code reads — the agent uses this to run `ci_check_local.py --fix` before every commit
 
 ### Adding Code Health (Week 1)
 
@@ -58,8 +57,8 @@ examples/
 
 ### Adding Skills (Week 2)
 
-8. Copy the rest of the `skills/` directory (`code-review/`, `brainstorming/`) to your project root
-9. Adapt `skills/code-review/personas/project-standards.md` to your conventions
+8. Copy the rest of the `skills/` directory (`code-review/`, `brainstorming/`) to `.claude/skills/`
+9. Adapt `.claude/skills/code-review/personas/project-standards.md` to your conventions
 10. Add skill references to your `Agent.md`
 
 ### Adding Quality Ratchet (Month 1)
@@ -84,7 +83,6 @@ These files contain `ADAPT` comments or project-specific placeholders:
 | `scripts/quality_delta.py` | `BASE_REF`, `NOQA_CEILING` |
 | `scripts/check_migration_heads.py` | `MIGRATIONS_DIR` |
 | `ci-checks.json` | Package names, directory paths |
-| `config/mcp.json` | Absolute project path |
 | `skills/code-review/personas/project-standards.md` | Your project's architecture rules |
 | `docs/Agent.md` | Everything — this is your project's constitution |
 

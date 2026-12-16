@@ -29,8 +29,8 @@ from pathlib import Path
 # ──────────────────────────────────────────────
 
 # Thresholds (start lenient, tighten over time)
-MI_MIN_GRADE = "B"         # Maintainability Index: minimum grade (A=best, F=worst)
-CC_MAX_GRADE = "C"         # Cyclomatic Complexity: fail on grade D or worse (>20)
+MI_MIN_GRADE = "B"         # Maintainability Index: minimum grade (A, B, or C)
+CC_MAX = 10                # Cyclomatic Complexity: maximum per function
 FILE_SLOC_MAX = 500        # Maximum source lines of code per file
 AGG_CC_MAX = 160           # Maximum aggregate complexity per file
 DUPLICATION_MAX_PCT = 2.75 # Maximum code duplication percentage
@@ -81,8 +81,7 @@ def check_maintainability() -> list[str]:
     Maintainability Index grades:
       A (20+) = Very maintainable
       B (10-19) = Maintainable
-      C (0-9) = Needs improvement
-      D/F (<0) = Unmaintainable
+      C (0-9) = Hard to maintain
     """
     data = _radon("mi", "-j", "-n", MI_MIN_GRADE)
     violations = []
@@ -98,16 +97,16 @@ def check_maintainability() -> list[str]:
 
 
 def check_complexity() -> list[str]:
-    """Return violations where cyclomatic complexity is grade D or worse.
+    """Return violations where a function is more complex than CC_MAX.
 
     CC grades:
       A (1-5)   = Simple
       B (6-10)  = Moderate
-      C (11-20) = Complex but acceptable
+      C (11-20) = Complex
       D (21-30) = Too complex
       E/F (31+) = Untestable
     """
-    data = _radon("cc", "-j", "-n", "D")
+    data = _radon("cc", "-j")
     violations = []
     for filepath, blocks in data.items():
         if _should_exclude(filepath):
@@ -117,7 +116,7 @@ def check_complexity() -> list[str]:
             complexity = block.get("complexity", 0)
             rank = block.get("rank", "A")
             lineno = block.get("lineno", 0)
-            if rank >= "D":
+            if complexity > CC_MAX:
                 violations.append(
                     f"  {filepath}:{lineno} {name} — "
                     f"complexity {complexity} (grade {rank})"

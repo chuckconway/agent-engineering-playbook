@@ -286,7 +286,7 @@ Claude Code has a persistent memory system stored in `~/.claude/projects/<projec
 
 - **User memories** — Who you are, your role, your expertise level
 - **Feedback memories** — Corrections and confirmations from past sessions ("always use worktrees, even for docs")
-- **Project memories** — Current initiatives, decisions, status ("Gitea CI migration in progress")
+- **Project memories** — Goals, deadlines, and decisions you can't find in the code ("The API stays on v1 until the mobile app is updated")
 - **Reference memories** — Where to find external resources ("bugs tracked in Linear project INGEST")
 
 **Structure:**
@@ -295,7 +295,7 @@ memory/
 ├── MEMORY.md                          # Index file (always loaded)
 ├── user_background.md                 # "Senior engineer, 20+ years"
 ├── feedback_always_worktree.md        # "Even docs changes need a worktree"
-├── project_gitea_ci_migration.md      # "Moving from GitHub Actions to Gitea"
+├── project_api_v1_freeze.md           # "API stays on v1 until the mobile app is updated"
 └── reference_ui_only_pr_no_ci.md      # "UI PRs don't trigger API CI"
 ```
 
@@ -314,6 +314,14 @@ main worktree risks merge conflicts when multiple agents work concurrently.
 
 **How to apply:** Before ANY file modification, create a worktree first.
 ```
+
+**Save what stays true.** A good memory would change how the agent handles a task unrelated to the one it came from. Ask it not to save:
+
+- **Status:** feature progress, PR numbers, "next steps". It's out of date within days, and the agent still believes it. Git and `docs/plans/` hold that.
+- **Bugs and traps:** those belong in `docs/lessons-learned/` or a test, where the whole team sees them.
+- **Rules for everyone:** those belong in the project's instruction file.
+
+Claude Code writes these files by itself, so look through them now and then with `/memory` and delete what's wrong.
 
 `MEMORY.md` is an index — one line per memory, under 150 characters:
 ```markdown
@@ -465,8 +473,8 @@ Each reviewer uses a persona document that defines what to look for. Findings ar
 
 Scales ceremony based on task complexity:
 - **Lightweight** — Single file/component, well-bounded → inline design, skip the spec
-- **Standard** — Multiple files, some decisions → 2-3 approaches, design doc, user approval
-- **Deep** — Cross-cutting, strategic, ambiguous → extended Q&A, architecture review, migration plan
+- **Standard** — Multiple files, some decisions → ask why, 2-3 approaches with a recommendation, design doc
+- **Deep** — Cross-cutting, strategic, ambiguous → the same with more exploration, plus architecture, migration, and rollback
 
 **Why it matters:** A button color change doesn't need a design spec. A database schema change does. This skill adapts.
 
@@ -746,8 +754,8 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
           "cmd": "npx knip --no-progress"
         },
         {
-          "name": "Jest tests",
-          "cmd": "npm test -- --ci"
+          "name": "Vitest",
+          "cmd": "npx vitest run"
         },
         {
           "name": "UI code health",
@@ -850,7 +858,7 @@ Here's what each check catches and why it matters:
 | **ESLint** | JavaScript/TypeScript code quality | Consistent frontend code |
 | **TypeScript** | Type errors in frontend | Catch frontend type bugs |
 | **Knip** | Unused frontend code | Clean frontend codebase |
-| **Jest** | Frontend test failures | Frontend correctness |
+| **Vitest** | Frontend test failures | Frontend correctness |
 | **UI code health** | Long files, code duplication in frontend | Maintainable frontend |
 
 ---
@@ -872,8 +880,7 @@ These checks run as part of local and remote CI (the "Code health" check in `ci-
 **Grading scale:**
 - A (20+) — Very maintainable
 - B (10-19) — Maintainable
-- C (0-9) — Needs improvement
-- D/F (below 0) — Unmaintainable — **fails the check**
+- C (0-9) — Hard to maintain — **fails the check**
 
 **How to fix:** Break large functions into smaller ones, reduce nesting, add clarifying comments.
 
@@ -883,12 +890,12 @@ These checks run as part of local and remote CI (the "Code health" check in `ci-
 
 **Tool:** `radon cc` (per-function complexity)
 
-**Threshold:** Maximum grade C (complexity ≤ 20). Grade D or worse fails.
+**Threshold:** Maximum 10 per function, the same limit as the rule in your instruction file. If existing code is far above it, start at 20 and lower it over time.
 
 **Grading scale:**
 - A (1-5) — Simple, easy to test
 - B (6-10) — Moderate complexity
-- C (11-20) — Complex but acceptable
+- C (11-20) — Complex — **fails the check**
 - D (21-30) — Too complex — **fails the check**
 - E/F (31+) — Untestable — **fails the check**
 
@@ -1125,22 +1132,16 @@ Version numbers are computed, not manually edited:
 
 **Never manually edit a version string** beyond the `VERSION` file.
 
-### 8.7 Gitea CI CLI (Optional)
+### 8.7 Checking CI from the Terminal
 
-If you run CI on a self-hosted Gitea instance, a CLI tool for checking status, reading logs, and triggering runs from the terminal is invaluable:
+The agent can watch CI and read failures with the GitHub CLI, so nobody has to open a browser:
 
 ```bash
-./scripts/gitea-ci status              # Latest run with per-job results
-./scripts/gitea-ci status 150          # Specific run by ID
-./scripts/gitea-ci logs <job-id>       # Read failure logs
-./scripts/gitea-ci logs <job-id> 200   # Last 200 lines
-./scripts/gitea-ci runs                # List recent runs
-./scripts/gitea-ci failures            # List recent failures only
-./scripts/gitea-ci trigger dev ci.yml  # Trigger a workflow
-./scripts/gitea-ci sync               # Force mirror sync
+gh pr checks --watch             # Wait for this PR's checks
+gh run list --branch dev         # Recent runs
+gh run view <run-id> --log-failed  # Only the logs of failed steps
+gh run rerun <run-id> --failed   # Retry the failed jobs
 ```
-
-This eliminates the need to open a browser to check CI status.
 
 ---
 
@@ -1216,16 +1217,17 @@ class ExternalServiceError(AppException):
 ```
 
 ```python
-# src/api/middleware/error_handler.py — Map to HTTP
+# src/api/exceptions.py — Map to HTTP
 from core.exceptions import (
-    ResourceNotFoundError,
-    DuplicateResourceError,
-    ValidationError,
+    AppException,
     AuthorizationError,
+    DuplicateResourceError,
     ExternalServiceError,
+    ResourceNotFoundError,
+    ValidationError,
 )
 
-EXCEPTION_STATUS_MAP = {
+STATUS_CODES: dict[type, int] = {
     ResourceNotFoundError: 404,
     DuplicateResourceError: 409,
     ValidationError: 422,
@@ -1233,16 +1235,13 @@ EXCEPTION_STATUS_MAP = {
     ExternalServiceError: 502,
 }
 
-class ErrorHandlingMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next) -> Response:
-        try:
-            return await call_next(request)
-        except AppException as exc:
-            status = EXCEPTION_STATUS_MAP.get(type(exc), 500)
-            return JSONResponse(
-                status_code=status,
-                content={"error": exc.message, "context": exc.context},
-            )
+def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppException)
+    async def handle_app_exception(request: Request, exc: AppException) -> JSONResponse:
+        # Check parent classes too, so a subclass gets its parent's status
+        status = next((STATUS_CODES[c] for c in type(exc).__mro__ if c in STATUS_CODES), 500)
+        logger.warning("Request failed: %s", exc)  # the context is for the log, not the client
+        return JSONResponse(status_code=status, content={"error": exc.message})
 ```
 
 **Why this pattern:** Your service code raises `ResourceNotFoundError("User", user_id)` — it doesn't know or care that this becomes HTTP 404. If you later add a CLI or gRPC interface, the same exception maps to whatever the new transport needs.
@@ -1400,14 +1399,14 @@ app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(SQLInjectionProtectionMiddleware)
 app.add_middleware(RequestSizeLimitMiddleware, max_size=10_000_000)
 app.add_middleware(SecurityHeadersMiddleware)
-app.add_middleware(ErrorHandlingMiddleware)
 ```
 
 **Common middleware:**
-- **ErrorHandlingMiddleware** — Catches exceptions, maps to HTTP responses
 - **SecurityHeadersMiddleware** — Adds HSTS, CSP, X-Content-Type-Options
 - **RequestSizeLimitMiddleware** — Rejects oversized requests
 - **RequestLoggingMiddleware** — Logs state-changing requests and slow responses
+
+Errors don't need middleware. Use an exception handler ([Section 9.2](#92-exception-hierarchy)).
 
 ### 9.7 Database Loading Strategy
 
@@ -1436,7 +1435,7 @@ Mirror your source directory structure:
 
 ```
 tests/
-├── conftest.py              # Root fixtures (mock_db_session, etc.)
+├── conftest.py              # Shared fixtures
 ├── unit/
 │   ├── api/                 # API layer tests
 │   ├── core/                # Business logic tests
@@ -1444,7 +1443,7 @@ tests/
 │   │   ├── database/
 │   │   └── ...
 │   └── workers/             # Background job tests
-├── integration/             # Tests that hit real databases
+├── integration/             # Tests against a real, migrated database
 ├── verification/            # Invariant tests for infrastructure
 └── contract/                # API contract tests
 ```
@@ -1484,101 +1483,62 @@ markers = [
 - `--strict-markers` — Fails if you use an undefined marker (catches typos)
 - `--cov-fail-under=34` — Minimum coverage threshold (start low, ratchet up)
 
-### 10.3 Core Fixtures
+### 10.3 Don't Mock the Database
+
+**Test database code against a real database.** A mocked session returns whatever you told it to, so the test passes with a wrong query, a missing column, or a broken constraint. It also breaks when you rewrite a query that still works.
+
+| Code | Test it with |
+|------|--------------|
+| Pure logic: calculations, parsing, rules | A unit test, with no mocks |
+| Calls to outside services: payments, email, AI models | A unit test, with the outside service mocked |
+| Repositories, queries, transactions | An integration test with a real database |
+
+If a piece of logic is hard to test without a database, move the logic into its own function.
+
+**The setup is small.** The [smoke test](#106-the-smoke-test) starts a throwaway database, runs the migrations, and runs these tests. They need one fixture:
 
 ```python
-# tests/conftest.py
-import pytest
-from unittest.mock import AsyncMock, MagicMock
+# tests/integration/conftest.py
+from core.database import engine
 
-@pytest.fixture
-def mock_db_session():
-    """Provides an AsyncMock database session for unit tests."""
-    session = AsyncMock()
-    session.execute = AsyncMock()
-    session.commit = AsyncMock()
-    session.rollback = AsyncMock()
-    session.flush = AsyncMock()
-    session.add = MagicMock()
-    session.delete = AsyncMock()
-    session.close = AsyncMock()
-    return session
+@pytest.fixture(autouse=True)
+async def fresh_engine():
+    """Give each test its own engine, because connections belong to one event loop."""
+    yield
+    await engine.get_engine().dispose()
+    engine._engine = engine._session_factory = None  # created again on the next use
 ```
 
-```python
-# tests/unit/database/conftest.py
-from unittest.mock import AsyncMock, MagicMock
-
-def make_mock_refresh(entity_id=None, **defaults):
-    """Create a side_effect for session.refresh() that assigns generated IDs."""
-    async def _refresh(entity, attribute_names=None):
-        if entity_id is not None and not hasattr(entity, "id"):
-            entity.id = entity_id
-        for key, value in defaults.items():
-            if not hasattr(entity, key):
-                setattr(entity, key, value)
-    return _refresh
-
-def mock_scalar_result(session, entity):
-    """Mock session.execute() to return a single entity."""
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = entity
-    session.execute.return_value = mock_result
-
-def mock_scalars_result(session, entities):
-    """Mock session.execute() to return a list of entities."""
-    mock_result = MagicMock()
-    mock_scalars = MagicMock()
-    mock_scalars.all.return_value = entities
-    mock_result.scalars.return_value = mock_scalars
-    # Also support .unique().scalars().all() chain
-    mock_unique = MagicMock()
-    mock_unique.scalars.return_value = mock_scalars
-    mock_result.unique.return_value = mock_unique
-    session.execute.return_value = mock_result
-```
+**Each test creates its own user and data,** so tests don't need cleaning up and can't affect each other.
 
 ### 10.4 Test Patterns
 
-**Arrange/Act/Assert:**
+**Arrange/Act/Assert, against the real database:**
 
 ```python
-@pytest.mark.asyncio
-async def test_get_user_by_email_returns_user(mock_db_session):
+@pytest.mark.integration
+async def test_email_can_only_be_used_once():
     # Arrange
-    expected_user = User(id=uuid4(), email="test@example.com", name="Test")
-    mock_scalar_result(mock_db_session, expected_user)
-    repo = UserRepository(mock_db_session)
+    email = f"{uuid4()}@example.com"
+    await UserService().create_user(UserCreate(email=email, name="First"))
 
-    # Act
-    result = await repo.get_by_email("test@example.com")
-
-    # Assert
-    assert result is not None
-    assert result.email == "test@example.com"
-    mock_db_session.execute.assert_called_once()
+    # Act and assert
+    with pytest.raises(IntegrityError):  # from the unique constraint, which a mock doesn't have
+        await UserService().create_user(UserCreate(email=email, name="Second"))
 ```
 
-**Testing services with UoW:**
+**Mocking an outside service:**
 
 ```python
-@pytest.mark.asyncio
-async def test_create_user_commits_on_success(mock_db_session):
-    # Arrange
-    with patch("core.database.unit_of_work.get_db_session") as mock_get:
-        mock_gen = AsyncMock()
-        mock_gen.__anext__ = AsyncMock(return_value=mock_db_session)
-        mock_get.return_value = mock_gen
+@pytest.mark.unit
+async def test_payment_timeout_is_reported():
+    # Arrange: `spec` makes the mock reject methods the real client doesn't have
+    gateway = AsyncMock(spec=PaymentGateway)
+    gateway.charge.side_effect = TimeoutError
 
-        service = UserService()
-        data = UserCreate(email="test@example.com", name="Test")
-
-        # Act
-        result = await service.create_user(data)
-
-        # Assert
-        mock_db_session.commit.assert_called_once()
-        mock_db_session.rollback.assert_not_called()
+    # Act and assert
+    with pytest.raises(ExternalServiceError):
+        await charge_invoice(gateway, invoice_number="1042")
 ```
 
 ### 10.5 Test Markers
@@ -1593,10 +1553,10 @@ async def test_validate_email_format():
     assert not is_valid_email("not-an-email")
 
 @pytest.mark.integration
-async def test_create_user_in_database(real_db_session):
+async def test_create_user_in_database():
     """Integration test — requires running PostgreSQL."""
-    repo = UserRepository(real_db_session)
-    user = await repo.create(User(email="test@example.com"))
+    data = UserCreate(email=f"{uuid4()}@example.com", name="Test")
+    user = await UserService().create_user(data)
     assert user.id is not None
 
 @pytest.mark.slow
@@ -1610,7 +1570,7 @@ async def test_process_large_batch():
 
 ### 10.6 The Smoke Test
 
-Unit tests with a mocked database session can all pass while the app can't start. One smoke test covers that gap. It's a script that runs in CI and on your machine:
+Unit tests can all pass while the app can't start. One smoke test covers that gap. It's a script that runs in CI and on your machine:
 
 1. Build the production Docker image and start the app with its real database and queue.
 2. Run the migrations.
@@ -1846,7 +1806,7 @@ def upgrade():
 - **Never commit secrets.** Add `.env` to `.gitignore`.
 - **Document all environment variables** in `env.example` with descriptions and placeholder values.
 - **Separate dev/prod secrets.** Use different credentials for each environment.
-- **Use scripts for bulk operations:** `upload-secrets.sh` for GitHub Actions, `create-dev-secret.sh` for Kubernetes.
+- **Script bulk changes,** such as uploading secrets to GitHub Actions (`gh secret set -f .env.ci`) or creating Kubernetes secrets.
 
 - **Scan the git history for secrets in CI,** for example with gitleaks. A key removed in a later commit is still in the history.
 - **Keep secrets out of error logs.** Some loggers print local variables in a traceback. structlog's default console output did, and wrote our AI provider's key to the log.
@@ -1866,14 +1826,13 @@ if problems:
 
 ### 12.4 Deployment Automation
 
-Key deployment scripts:
+Scripts worth writing for your own project. They depend on your setup, so `examples/` doesn't include them:
 
-- **`deploy.sh`** — Full deployment pipeline (build → push → rollout → health check)
-- **`release.sh`** — Version tagging and release creation
-- **`init-dev-environment.sh`** — Bootstrap a new development environment
-- **`setup-dev-database.sh`** — Create and configure the development database
-- **`backup_postgres.sh`** — Database backup automation
-- **`check_infrastructure.sh`** — Infrastructure health verification
+- **Deploy** — Build, push, roll out, and check health
+- **Release** — Tag a version and create the release
+- **Development setup** — Create the environment and database for a new developer
+- **Database backup** — Run it on a schedule, and test restoring from it
+- **Infrastructure check** — Verify that the services you depend on are up
 
 ---
 
@@ -1996,7 +1955,6 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 Not everything in this playbook will apply to every project:
 
-- **Gitea CI CLI** — Only if you use self-hosted Gitea
 - **Kubernetes deployment skill** — Only if you deploy to Kubernetes
 - **Superpowers** — Try working without it first (see [Section 4.5](#45-superpowers-optional-plugin))
 - **SAQ-specific patterns** — Adapt to your task queue (Celery, Dramatiq, etc.)

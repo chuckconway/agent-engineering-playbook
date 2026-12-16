@@ -550,13 +550,13 @@ Git worktrees give you multiple working directories from the same repository. Ea
 #### Starting a new task
 
 ```bash
-# 1. Always start by pulling the latest dev
+# 1. Always start by fetching the latest dev
 cd /path/to/your/project    # Main repo directory
 git fetch origin dev
-git checkout dev && git pull origin dev
 
 # 2. Create a worktree for your task
-git worktree add ../project-feat-user-auth -b feat/user-auth origin/dev
+#    Without --no-track, the branch tracks origin/dev and a plain `git push` fails
+git worktree add --no-track ../project-feat-user-auth -b feat/user-auth origin/dev
 
 # 3. Switch to the worktree
 cd ../project-feat-user-auth
@@ -721,7 +721,7 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
         },
         {
           "name": "TypeScript",
-          "cmd": "npx tsc --noEmit"
+          "cmd": "npx tsc -b --noEmit"
         },
         {
           "name": "Knip (unused code)",
@@ -749,6 +749,8 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
 - **`cwd`** — Working directory for a group of checks (e.g., UI checks run from the UI directory)
 - **`setup`** — One-time setup command for a group (e.g., `npm ci` before UI checks)
 - **`description`** — Human-readable description for `--list` output
+
+**Keep the `-b` in the TypeScript check.** If your `tsconfig.json` only lists `references`, as Vite's templates do, plain `tsc --noEmit` checks no files and passes. `-b` follows the references, and it works without them too.
 
 #### The Local CI Runner Script
 
@@ -998,63 +1000,46 @@ API Pipeline (ci.yml)
 └── Main branch: skip validation → promote → deploy to prod
 
 UI Pipeline (ci-ui.yml)
-├── Triggers: push to dev, push to main (UI files only)
+├── Triggers: push to dev, push to main, PRs to dev (UI files only)
 ├── Dev branch: validate → build → deploy to dev
 └── Main branch: skip validation → promote → deploy to prod
 ```
 
 **Key design decision: validate on dev, promote on main.**
 
-When code is pushed to `dev`, the full validation suite runs (lint, types, tests, build). When code is pushed to `main` (release), validation is skipped because it already passed on `dev`. The Docker image built on `dev` is re-tagged for production — no rebuild.
+When code is pushed to `dev`, the full validation suite runs (lint, types, tests, build). When code is pushed to `main` (release), validation is skipped because it already passed on `dev`. The Docker image built on `dev` from that same code is re-tagged for production — no rebuild.
 
 **Why this matters:**
 - The exact same image tested in dev is what runs in production. No "it works on dev but not prod" surprises.
 - Main branch deploys are fast (skip validation, just re-tag and deploy).
 - If tests pass on dev, they'll pass on main (same code, same image).
 
+**Promote the image built from the code you're releasing, not `dev-latest`.** `dev-latest` is whatever was built last. It's older than the release if the dev build failed or is still running, and newer if something else reached `dev` first. Tag every dev image with its commit, find the one whose code matches `main`, and fail if there isn't one. We promoted `dev-latest` ourselves until we noticed. See [`promote_image.sh`](https://github.com/chuckconway/ai-agent-blueprint/blob/dev/scripts/promote_image.sh) in the blueprint.
+
 ### 8.2 Dev Branch Flow (Full Validation)
 
 When code is pushed to `dev`:
 
 ```
-Step 1: Migration Check
-  └── Verify single Alembic migration head
-  └── No database connection needed (parses migration files directly)
+Step 1: Validate (parallel)
+  ├── Checks: ci_check_local.py runs everything in ci-checks.json
+  │     (lint, format, types, code health, dead code, dependencies,
+  │      migration heads, unit tests)
+  ├── Secret scan over the whole git history
+  ├── Smoke test: build the image, start the app, use it, run the integration tests
+  └── Quality delta (PRs only): compare with the merge base, fail on any regression
 
-Step 2: Lint (parallel)
-  ├── Ruff linter
-  └── Ruff formatter
+Step 2: Build & Push
+  └── Docker image → registry, tagged dev-<commit> and dev-latest
 
-Step 3: Code Quality (parallel)
-  ├── Mypy type checking
-  ├── Code health (MI, CC, SLOC, duplication)
-  ├── pip-audit (dependency vulnerabilities)
-  ├── Vulture (dead code)
-  ├── Deptry (unused dependencies)
-  └── Type-ignore ratchet
-
-Step 4: Test
-  └── Pytest with PostgreSQL + Redis services
-  └── Runs: pytest -m "not integration"
-
-Step 5: Smoke Test
-  └── Build the image, start the app, use it, run the integration tests
-
-Step 6: Quality Delta (PRs only)
-  └── Compare metrics against merge base
-  └── Fail on any regression
-
-Step 7: Build & Push
-  └── Docker image → registry, tagged dev-latest
-
-Step 8: Deploy to Dev
+Step 3: Deploy to Dev
   ├── Run database migrations (as Kubernetes Job)
   ├── Deploy API + workers
   ├── Health check
   └── Rollback on failure
 ```
 
-**Steps 1-3 run in parallel** where possible. Step 4 (tests) waits for all validation to pass. Step 7 (build) waits for the tests and the smoke test. Step 8 (deploy) waits for the build.
+Step 2 waits for every job in step 1 to pass, and step 3 waits for step 2. PRs stop after step 1.
 
 ### 8.3 Main Branch Flow (Promote & Deploy)
 
@@ -1062,11 +1047,11 @@ When code is pushed to `main`:
 
 ```
 Step 1: Promote
-  └── Re-tag dev-latest image as v1.2.3 and latest (no rebuild!)
+  └── Find the dev image built from this code and tag it v1.2.3 and latest (no rebuild!)
 
 Step 2: Deploy to Production
   ├── Run database migrations
-  ├── Deploy API + workers + pattern engine
+  ├── Deploy API + workers
   ├── Health check
   └── Rollback on failure
 
@@ -1815,9 +1800,9 @@ volumes:
 def upgrade():
     op.add_column("users",
         sa.Column("phone", sa.String(20), nullable=True))  # nullable!
-    # Backfill existing rows
-    op.execute("UPDATE users SET phone = '' WHERE phone IS NULL")
 ```
+
+**Don't backfill here.** The old code is still running and keeps adding rows without a phone, so the backfill would miss them.
 
 **Safe operations:** Add nullable columns, create new tables, add indexes.
 
@@ -1825,13 +1810,14 @@ def upgrade():
 
 #### Phase 2: Deploy & Verify
 
-Deploy the new code. Monitor for errors. Confirm rollback is no longer needed.
+Deploy the new code, which fills in the column on every new row. Monitor for errors. Confirm rollback is no longer needed.
 
 #### Phase 3: Contract (later release)
 
 ```python
-# Migration 2: Make column required (only after stability confirmed)
+# Migration 2: Backfill, then make the column required (only after stability confirmed)
 def upgrade():
+    op.execute("UPDATE users SET phone = '' WHERE phone IS NULL")
     op.alter_column("users", "phone", nullable=False)
 ```
 

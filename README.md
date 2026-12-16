@@ -10,11 +10,11 @@ This playbook solves that. It's a complete engineering process — extracted fro
 
 ### The Playbook ([playbook.md](playbook.md))
 
-A comprehensive guide (1,400+ lines) covering 13 areas of engineering process, written for a junior engineer setting up a new project:
+A comprehensive guide covering 14 areas of engineering process, written for a junior engineer setting up a new project:
 
 | Section | What It Covers |
 |---------|---------------|
-| **Philosophy & Principles** | Quality ratchet, local CI = remote CI, compound learning, honest opposition |
+| **Philosophy & Principles** | Quality ratchet, local CI = remote CI, compound learning, honest opposition, proving it works |
 | **Agent.md as Project Constitution** | The single file that makes every agent session productive |
 | **Agent Tooling Setup** | Serena (MCP), agent settings, memory systems |
 | **Skills System** | Reusable workflows agents activate on demand (commit, review, brainstorm) |
@@ -26,6 +26,7 @@ A comprehensive guide (1,400+ lines) covering 13 areas of engineering process, w
 | **Testing Strategy** | Pytest config, fixtures, async patterns, what NOT to test |
 | **Documentation Infrastructure** | Architecture docs, lessons-learned, compound learning loop |
 | **Infrastructure & DevOps** | Dev setup, expand/contract migrations, secrets, deployment |
+| **Building LLM Agents** | Tools, confirmation, prompt caching, conversation history, testing with a real model |
 | **Adoption Roadmap** | Phased rollout from Day 1 to Month 2+ |
 
 ### Copy-Pasteable Examples ([examples/](examples/))
@@ -94,7 +95,7 @@ These provide immediate value with minimal effort:
 
 1. **Copy `Agent.md`** to your project root. Edit it to match your conventions.
    ```bash
-   cp examples/docs/Agent.md ./Agent.md
+   cp examples/docs/Agent.md ./CLAUDE.md   # the name Claude Code reads; other tools use others
    ```
 
 2. **Set up local CI.** Copy the check definitions and runner script.
@@ -115,7 +116,7 @@ These provide immediate value with minimal effort:
 
 5. Copy `scripts/check_code_health.py` and add to your `ci-checks.json`
 6. Create `.type-ignore-threshold` with your current count
-7. Mirror your `ci-checks.json` in your CI workflow
+7. Have your CI workflow run `ci_check_local.py`, so both places use the same list
 
 ### Phase 3: Skills & Documentation (Week 2-4)
 
@@ -129,7 +130,7 @@ These provide immediate value with minimal effort:
 12. Set up Serena MCP for semantic code navigation
 13. Add brainstorming skill for design workflows
 
-See the full [Adoption Roadmap](playbook.md#13-adoption-roadmap) for details.
+See the full [Adoption Roadmap](playbook.md#14-adoption-roadmap) for details.
 
 ## Key Concepts
 
@@ -150,7 +151,7 @@ This is enforced by `quality_delta.py`, which runs on PRs and fails if any metri
 
 ### Local CI = Remote CI
 
-A single `ci-checks.json` file defines every check. The local runner (`ci_check_local.py`) and the remote CI workflow both read from this file. Committing takes 30-60 seconds longer. But the alternative — push-wait-fail-fix-push-wait-fail-fix — wastes far more time and creates noisy histories.
+A single `ci-checks.json` file defines every check. You run it with `ci_check_local.py`, and the remote CI workflow runs that same script. Committing takes 30-60 seconds longer. But the alternative — push-wait-fail-fix-push-wait-fail-fix — wastes far more time and creates noisy histories.
 
 ### Multi-Persona Code Review
 
@@ -169,6 +170,14 @@ A three-step loop that makes your codebase smarter over time:
 1. **Consult** — Before starting work, search `docs/lessons-learned/`
 2. **Capture** — After resolving a non-trivial bug, write a lesson
 3. **Promote** — When a lesson recurs, elevate it to a rule in Agent.md
+
+### Prove It Works
+
+Passing checks don't mean the app runs. Build the real image and use the app in CI, make every check fail once before you trust it, and try an AI feature with a real model before you call it done.
+
+## Example Project
+
+The [AI Agent Blueprint](https://github.com/chuckconway/ai-agent-blueprint) is a working starter project built on this playbook. Making it run end to end taught us much of what's in the sections on proving it works and building agents.
 
 ## Tech Stack
 

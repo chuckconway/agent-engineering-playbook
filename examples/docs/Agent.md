@@ -7,7 +7,8 @@ Authoritative reference for coding rules and conventions.
 **If the user's approach has a significant downside, say so — even if they seem committed.**
 
 - State disagreements directly: "I disagree because X" — not "Great idea! One small thing..."
-- Never silently simplify, drop scope, or pivot when blocked. Stop and present options.
+- Never silently simplify, drop scope, or pivot when blocked. Say what blocked you and what you're doing instead.
+- When you have a recommendation, say it and proceed. Ask first only before something destructive or hard to undo.
 - When confirming the user is right, explain why alternatives are worse.
 
 ## Branch Isolation (Required)
@@ -19,7 +20,7 @@ Authoritative reference for coding rules and conventions.
 - The `main` branch is for production releases only.
 - One worktree per task. Naming: `../project-<type>-<short-description>`.
 - Always pull latest `dev` before starting work.
-- Never update an existing PR — always create a new one for follow-up changes.
+- Don't add follow-up work to an existing PR; open a new one. Only push fixes it needs to pass CI.
 
 ## Architecture & Design
 
@@ -44,7 +45,8 @@ Build a tiny end-to-end slice first (API route → service → database), verify
 ## Testing
 
 - Markers: `@pytest.mark.unit`, `@pytest.mark.integration`.
-- CI runs: `pytest -m "not integration"`.
+- Unit tests run with the other checks. Integration tests need a database and run in the smoke test.
+- A new check or regression test must fail once, with the problem put back, before you trust it.
 - Use Arrange/Act/Assert style. Mock external APIs, not your own code.
 - Target ≥80% coverage; add regression tests for every bug fix.
 - Don't test what the type system guarantees.
@@ -53,7 +55,8 @@ Build a tiny end-to-end slice first (API route → service → database), verify
 
 - All checks defined in `ci-checks.json` — single source of truth.
 - Run `python scripts/ci_check_local.py` before pushing.
-- Pre-commit hooks enforce formatting and linting on staged files.
+- CI runs the same script, so add new checks to `ci-checks.json`, never to a workflow file.
+- A smoke test builds the real image, starts the app, and uses it.
 - Quality delta prevents regressions on PRs (type-ignores, noqa, complexity).
 
 ## Committing Changes
@@ -80,6 +83,10 @@ Always use the expand/contract pattern for schema changes.
 1. **Consult**: Before starting work, search `docs/lessons-learned/` for prior knowledge.
 2. **Capture**: After resolving non-trivial bugs, write a lesson-learned document.
 3. **Promote**: When a lesson recurs, add a rule to this file.
+
+## Done Means Verified
+
+Use the running app before saying something works. Passing tests are not enough.
 
 ## Security & Operations
 

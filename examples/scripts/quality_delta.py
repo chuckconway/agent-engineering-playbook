@@ -17,9 +17,9 @@ Dependencies:
 """
 
 import argparse
+import json
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 # ──────────────────────────────────────────────
@@ -59,19 +59,19 @@ def _get_changed_python_files(merge_base: str) -> list[str]:
     """Return Python files added, copied, modified, or renamed since merge_base."""
     result = _run([
         "git", "diff", "--name-only", "--diff-filter=ACMR",
-        merge_base, "HEAD", "--", "src/**/*.py",
+        merge_base, "HEAD", "--", str(SCAN_PATH),
     ])
-    if result.returncode != 0 or not result.stdout.strip():
-        return []
-    return [f for f in result.stdout.strip().split("\n") if f and Path(f).exists()]
+    if result.returncode != 0:
+        sys.exit(f"ERROR: git diff failed\n{result.stderr}")
+    return [f for f in result.stdout.splitlines() if f.endswith(".py") and Path(f).exists()]
 
 
 def _count_pattern_in_tree(pattern: str, ref: str | None = None) -> int:
     """Count occurrences of a pattern in src/ at a given git ref (or working tree)."""
     if ref:
-        result = _run(["git", "grep", "-c", pattern, ref, "--", "src/"])
+        result = _run(["git", "grep", "-c", pattern, ref, "--", str(SCAN_PATH)])
     else:
-        result = _run(["git", "grep", "-c", pattern, "--", "src/"])
+        result = _run(["git", "grep", "-c", pattern, "--", str(SCAN_PATH)])
     if result.returncode != 0 or not result.stdout.strip():
         return 0
     total = 0
@@ -82,15 +82,20 @@ def _count_pattern_in_tree(pattern: str, ref: str | None = None) -> int:
     return total
 
 
-def _run_ruff_on_files(rules: list[str], files: list[str]) -> list[str]:
-    """Run ruff with specific rules on files. Return violation lines."""
-    if not files:
-        return []
-    select = ",".join(rules)
-    result = _run(["ruff", "check", "--select", select, "--no-fix", *files])
-    if result.returncode == 0 or not result.stdout.strip():
-        return []
-    return [line for line in result.stdout.strip().split("\n") if line.strip()]
+def _run_ruff(rules: list[str], targets: list[str], source: str | None = None) -> list[str]:
+    """Return one line per violation. Exits if ruff itself fails, so an error can't pass for clean code.
+
+    With `source`, checks that text as if it were the file named in `targets`.
+    """
+    cmd = ["ruff", "check", "--select", ",".join(rules), "--no-fix", "--output-format", "json"]
+    cmd += ["--stdin-filename", targets[0], "-"] if source is not None else targets
+    result = subprocess.run(cmd, capture_output=True, text=True, input=source)
+    if result.returncode not in (0, 1):
+        sys.exit(f"ERROR: ruff failed\n{result.stderr}")
+    return [
+        f"{Path(v['filename']).name}:{v['location']['row']} {v['code']} {v['message']}"
+        for v in json.loads(result.stdout)
+    ]
 
 
 # ──────────────────────────────────────────────
@@ -125,7 +130,7 @@ def check_type_ignores() -> CheckResult:
     current = _count_pattern_in_tree("type: ignore")
 
     if not THRESHOLD_FILE.exists():
-        return CheckResult(name, True, f"{current} (no threshold file, skipping)")
+        return CheckResult(name, False, f"{THRESHOLD_FILE} not found. Create it with your current count: {current}")
 
     threshold = int(THRESHOLD_FILE.read_text().strip())
     if current > threshold:
@@ -140,7 +145,7 @@ def check_type_ignores() -> CheckResult:
     return CheckResult(name, True, f"{current} (threshold: {threshold}) -- OK")
 
 
-def check_noqa(merge_base: str | None) -> CheckResult:
+def check_noqa(merge_base: str) -> CheckResult:
     """Count `# noqa` comments in src/. Two-tier enforcement:
 
     1. Hard ceiling — prevents src/ from ever drifting above NOQA_CEILING
@@ -162,11 +167,6 @@ def check_noqa(merge_base: str | None) -> CheckResult:
         )
 
     # Relative ratchet — prevents a single PR from adding suppressions
-    if not merge_base:
-        return CheckResult(
-            name, True, f"{current} (ceiling: {NOQA_CEILING}, no merge base)"
-        )
-
     base_count = _count_pattern_in_tree("# noqa", merge_base)
     if current > base_count:
         return CheckResult(
@@ -182,22 +182,13 @@ def check_noqa(merge_base: str | None) -> CheckResult:
     )
 
 
-def check_complexity(changed_files: list[str], merge_base: str | None) -> CheckResult:
+def check_complexity(changed_files: list[str], merge_base: str) -> CheckResult:
     """Check complexity of changed files. Fail if C901 violations increased."""
     name = "complexity"
     if not changed_files:
         return CheckResult(name, True, "no changed files")
 
-    current_violations = _run_ruff_on_files(["C901"], changed_files)
-
-    if not merge_base:
-        if current_violations:
-            return CheckResult(
-                name, False,
-                f"{len(current_violations)} C901 violation(s) in changed files",
-                [f"  {v}" for v in current_violations],
-            )
-        return CheckResult(name, True, "no C901 violations in changed files")
+    current_violations = _run_ruff(["C901"], changed_files)
 
     base_violations = _get_c901_at_ref(changed_files, merge_base)
     current_count = len(current_violations)
@@ -221,20 +212,12 @@ def _get_c901_at_ref(files: list[str], ref: str) -> list[str]:
         result = _run(["git", "show", f"{ref}:{filepath}"])
         if result.returncode != 0:
             continue  # File didn't exist at base
-        suffix = Path(filepath).suffix
-        with tempfile.NamedTemporaryFile(mode="w", suffix=suffix, delete=False) as tmp:
-            tmp.write(result.stdout)
-            tmp_path = tmp.name
-        try:
-            tmp_violations = _run_ruff_on_files(["C901"], [tmp_path])
-            violations.extend(tmp_violations)
-        finally:
-            Path(tmp_path).unlink(missing_ok=True)
+        violations.extend(_run_ruff(["C901"], [filepath], source=result.stdout))
     return violations
 
 
 def check_annotations(changed_files: list[str]) -> CheckResult:
-    """Check that new/modified functions have type annotations.
+    """Check that every function in the changed files has type annotations.
 
     Rules checked:
       ANN001 — Missing type annotation for function argument
@@ -245,18 +228,18 @@ def check_annotations(changed_files: list[str]) -> CheckResult:
     if not changed_files:
         return CheckResult(name, True, "no changed files")
 
-    violations = _run_ruff_on_files(["ANN001", "ANN201", "ANN202"], changed_files)
+    violations = _run_ruff(["ANN001", "ANN201", "ANN202"], changed_files)
     if violations:
         return CheckResult(
             name, False,
-            f"{len(violations)} function(s) without type annotations",
+            f"{len(violations)} missing type annotation(s)",
             [f"  {v}" for v in violations],
         )
     return CheckResult(name, True, "all changed functions have annotations -- OK")
 
 
 def check_docstrings(changed_files: list[str]) -> CheckResult:
-    """Check that new/modified public symbols have docstrings.
+    """Check that every public symbol in the changed files has a docstring.
 
     Rules checked:
       D101 — Missing docstring in public class
@@ -267,7 +250,7 @@ def check_docstrings(changed_files: list[str]) -> CheckResult:
     if not changed_files:
         return CheckResult(name, True, "no changed files")
 
-    violations = _run_ruff_on_files(["D101", "D102", "D103"], changed_files)
+    violations = _run_ruff(["D101", "D102", "D103"], changed_files)
     if violations:
         return CheckResult(
             name, False,
@@ -324,14 +307,17 @@ def main() -> int:
         print("Error: not inside a git repository.")
         return 1
 
+    if not any(SCAN_PATH.rglob("*.py")):
+        print(f"Error: no Python files in {SCAN_PATH}. Is SCAN_PATH right?")
+        return 1
+
     merge_base = _get_merge_base()
     if not merge_base:
-        print(
-            f"Warning: could not determine merge base with {BASE_REF}. "
-            "Some checks will use absolute counts only.\n"
-        )
+        print(f"Error: no merge base with {BASE_REF}, so there is nothing to compare against.")
+        print("Fetch it first. In GitHub Actions, check out with fetch-depth: 0.")
+        return 1
 
-    changed_files = _get_changed_python_files(merge_base) if merge_base else []
+    changed_files = _get_changed_python_files(merge_base)
 
     results: list[CheckResult] = []
 

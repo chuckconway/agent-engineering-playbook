@@ -1,6 +1,6 @@
 # Findings Schema
 
-Every reviewer must return findings as a JSON array. Each finding must include all required fields.
+Every reviewer must return one JSON object (see [Response Format](#response-format)). Each entry in `findings` must include all required fields.
 
 ## Required Fields
 

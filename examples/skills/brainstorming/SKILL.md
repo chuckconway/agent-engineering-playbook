@@ -9,6 +9,8 @@ metadata:
 
 Turn ideas into fully formed designs through collaborative dialogue. This skill adapts its process weight to match the task — lightweight tasks get lightweight ceremony, complex tasks get deep exploration.
 
+**Skip this skill for a small, clear task,** such as fixing a typo. Do it and say what you did.
+
 <HARD-GATE>
 Do NOT invoke any implementation skill, write any code, or take any implementation action until you have presented a design and the user has approved it.
 </HARD-GATE>

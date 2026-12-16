@@ -91,8 +91,12 @@ def run_type_ignore_ratchet() -> tuple[bool, str]:
 
     threshold = int(threshold_file.read_text(encoding="utf-8").strip())
 
+    files = list(SRC_DIR.rglob("*.py"))
+    if not files:
+        return False, f"ERROR: no Python files in {SRC_DIR}. Is SRC_DIR right?"
+
     count = 0
-    for path in SRC_DIR.rglob("*.py"):
+    for path in files:
         try:
             text = path.read_text(encoding="utf-8", errors="ignore")
             count += text.count("# type: ignore")
@@ -118,6 +122,9 @@ def run_ui_code_health() -> tuple[bool, str]:
     output_lines: list[str] = []
     failed = False
 
+    if not any(UI_SRC.rglob("*.ts*")):
+        return False, f"ERROR: no TypeScript files in {UI_SRC}. Is UI_SRC right?"
+
     # --- Check 1: File SLOC via cloc ---
     output_lines.append(f"--- File SLOC (max: {sloc_max}) ---")
 
@@ -133,6 +140,9 @@ def run_ui_code_health() -> tuple[bool, str]:
         cwd=str(REPO_ROOT),
         shell=_is_windows(),
     )
+
+    if cloc_result.returncode != 0 or not cloc_result.stdout.strip():
+        return False, f"ERROR: cloc failed\n{cloc_result.stderr.strip()}"
 
     sloc_violations: list[str] = []
     if cloc_result.stdout.strip():
@@ -431,6 +441,9 @@ def main() -> int:
     print()
 
     total = len(results)
+    if total == 0:
+        print(_red("No checks ran. Is the --check name right?"))
+        return 1
     passed = sum(1 for _, ok, _ in results if ok)
     failed = total - passed
 

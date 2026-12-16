@@ -2,7 +2,7 @@
 
 **How to replicate our development process in a new project.**
 
-This playbook documents every process, tool, and convention that makes our engineering workflow successful. It's written for a junior engineer setting up a new project on the same tech stack (Python/FastAPI backend, React/TypeScript frontend, PostgreSQL, Redis). You don't need to implement everything on day one — see the [Adoption Roadmap](#13-adoption-roadmap) at the end for a phased approach.
+This playbook documents every process, tool, and convention that makes our engineering workflow successful. It's written for a junior engineer setting up a new project on the same tech stack (Python/FastAPI backend, React/TypeScript frontend, PostgreSQL, Redis). You don't need to implement everything on day one — see the [Adoption Roadmap](#14-adoption-roadmap) at the end for a phased approach.
 
 **Companion files:** The [examples/](examples/) directory contains copy-pasteable scripts, configuration files, skill definitions, and document templates. See [examples/README.md](examples/README.md) for a quick-start guide and a list of what needs adaptation for your project.
 
@@ -11,7 +11,7 @@ This playbook documents every process, tool, and convention that makes our engin
 ## Table of Contents
 
 1. [Philosophy & Principles](#1-philosophy--principles)
-2. [Agent.md as Project Constitution](#2-claudemd-as-project-constitution)
+2. [Agent.md as Project Constitution](#2-agentmd-as-project-constitution)
 3. [Agent Tooling Setup](#3-agent-tooling-setup)
 4. [Skills System](#4-skills-system)
 5. [Branching & Worktree Workflow](#5-branching--worktree-workflow)
@@ -22,7 +22,8 @@ This playbook documents every process, tool, and convention that makes our engin
 10. [Testing Strategy](#10-testing-strategy)
 11. [Documentation Infrastructure](#11-documentation-infrastructure)
 12. [Infrastructure & DevOps](#12-infrastructure--devops)
-13. [Adoption Roadmap](#13-adoption-roadmap)
+13. [Building LLM Agents](#13-building-llm-agents)
+14. [Adoption Roadmap](#14-adoption-roadmap)
 
 ---
 
@@ -34,7 +35,7 @@ Before any tooling or configuration, understand the principles that drive every 
 
 **Core idea: quality metrics can only improve, never regress.**
 
-Every PR is compared against the merge base. If your PR adds a `# type: ignore` comment, the check fails — even if you're well below the project ceiling. If your PR introduces a function without type annotations, it fails. The ratchet only turns one direction.
+Every PR is compared against the merge base. If your PR adds a `# noqa` comment, the check fails — even if you're well below the project ceiling. If your PR introduces a function without type annotations, it fails. The ratchet only turns one direction.
 
 This sounds strict, but it's the single most effective tool for preventing technical debt accumulation. Without it, "just this once" becomes "always." With it, every PR leaves the codebase slightly better than it found it.
 
@@ -94,7 +95,7 @@ This creates a compounding effect: the codebase gets smarter over time. A lesson
 This applies to both human-to-human code review and agent-assisted development. Agreeing because it's easier is a failure mode. When working with AI agents (Claude Code, Copilot, etc.), configure them to:
 
 - State disagreements directly: "I disagree because X" — not "Great idea! One small thing..."
-- Never silently simplify, drop scope, or pivot when blocked. Stop and present options.
+- Never silently simplify, drop scope, or pivot when blocked. Say what blocked you and what you're doing instead.
 - When confirming the user is right, explain why alternatives are worse.
 
 ### 1.5 Tracer Bullets
@@ -103,11 +104,27 @@ This applies to both human-to-human code review and agent-assisted development. 
 
 When building a new feature, don't complete the database layer, then the service layer, then the API layer. Instead, wire a thin slice through all layers (API route → service → database), verify it works, then expand each layer. This catches architectural problems early when they're cheap to fix.
 
+### 1.6 Prove It Works
+
+**Core idea: a check only tells you something if it can fail, and passing checks don't mean the app runs.**
+
+We learned this from our own [blueprint](https://github.com/chuckconway/ai-agent-blueprint), a starter project built with this playbook. It had the architecture, the docs, and the quality scripts, and it had never run end to end. The Docker image didn't build, login read a field the API didn't send, and the agent's tools never reached the model.
+
+**The rules that came out of it:**
+
+- **Run the whole app in CI.** A smoke test builds the real image, starts everything, logs in, and uses the main feature. Stand in for paid outside services, and nothing else. See [Section 10.6](#106-the-smoke-test).
+- **Make every check fail once.** When you add a check, plant the problem it should catch and watch it fail. Do the same with a regression test: take the fix out and run it.
+- **Finding nothing to check is a failure.** Ours passed when a path was wrong or a tool wasn't installed. "0 problems in 0 files" must not be green.
+- **Don't trust names.** A setting called `requires_approval` looked like a safety feature, and nothing enforced it. Search for what uses a setting before you rely on it.
+- **Try the real thing before you call it done.** Our stand-in for the AI model passed every test. The first real model showed a serious bug within minutes ([Section 13.4](#134-conversation-history)).
+
 ---
 
 ## 2. Agent.md as Project Constitution
 
 `Agent.md` is the single most important file in the entire process. It's a project-level instruction file that AI agents (Claude Code) read at the start of every session. Think of it as the project's constitution — it defines the rules, conventions, and architectural decisions that every contributor (human or AI) must follow.
+
+**Claude Code reads this file only if it's named `CLAUDE.md`.** This playbook says `Agent.md` because other tools use other names. Use the one your tool looks for.
 
 ### 2.1 Why It Matters
 
@@ -151,7 +168,8 @@ Authoritative reference for coding rules and conventions.
 **If the user's approach has a significant downside, say so — even if they seem committed.**
 
 - State disagreements directly.
-- Never silently simplify, drop scope, or pivot when blocked.
+- Never silently simplify, drop scope, or pivot when blocked. Say so.
+- When you have a recommendation, say it and proceed. Ask first only before something destructive or hard to undo.
 - When confirming the user is right, explain why alternatives are worse.
 
 ## Branch Isolation (Required)
@@ -182,7 +200,7 @@ Authoritative reference for coding rules and conventions.
 ## Testing
 
 - Markers: @pytest.mark.unit, @pytest.mark.integration.
-- CI runs: `pytest -m "not integration"`.
+- Unit tests run with the other checks. Integration tests run in the smoke test.
 - Use Arrange/Act/Assert style. Mock external APIs, not your own code.
 - Target ≥80% coverage; add regression tests for every bug fix.
 
@@ -212,7 +230,9 @@ Always use the expand/contract pattern for schema changes.
 - You adopt a new tool or workflow
 - A section becomes outdated
 
-**Keep it under 1000 lines.** If it grows beyond that, extract detailed sections into linked documents (e.g., `ARCHITECTURE.md`, `docs/SYSTEM_OVERVIEW.md`). `Agent.md` should be a reference, not a textbook.
+**Keep it short: about 250 lines.** It loads into every session, so each line costs tokens and competes for attention. We cut ours from 511 lines to 232, mostly general advice that a current model follows anyway. Keep what's specific to your project, and move details into linked documents (e.g., `ARCHITECTURE.md`, `docs/SYSTEM_OVERVIEW.md`).
+
+**Keep it true.** The agent believes this file. Ours described classes, modules, and helpers that didn't exist, and an agent told to use them will invent them or waste time looking. When a PR changes something the file describes, change the file in the same PR. Now and then, check every path and name in it against the code. A short script can do most of that, and it found 11 wrong ones in our docs.
 
 ---
 
@@ -687,7 +707,7 @@ These rules prevent the most common worktree mistakes:
 
 4. **Always pull latest dev before creating a worktree.** Working against stale code wastes effort.
 
-5. **Never update an existing PR — always create a new one.** If a PR needs follow-up changes, create a new worktree, new branch, and new PR. This keeps each PR atomic and reviewable.
+5. **Don't add follow-up work to an existing PR.** Only push the fixes it needs to pass CI. For anything else, create a new worktree, new branch, and new PR. This keeps each PR atomic and reviewable.
 
 6. **When a user reports a bug, the PR is already merged.** Don't try to push to the old branch — create a new fix from `dev`.
 
@@ -798,7 +818,7 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
         },
         {
           "name": "Jest tests",
-          "cmd": "npm test -- --ci --passWithNoTests"
+          "cmd": "npm test -- --ci"
         },
         {
           "name": "UI code health",
@@ -817,7 +837,6 @@ Create `ci-checks.json` in your project root. This is the **single source of tru
 - **`type`** — For built-in checks implemented in the runner script itself (like the type-ignore ratchet)
 - **`cwd`** — Working directory for a group of checks (e.g., UI checks run from the UI directory)
 - **`setup`** — One-time setup command for a group (e.g., `npm ci` before UI checks)
-- **`required`** — Set to `false` for optional checks that shouldn't block the commit
 - **`description`** — Human-readable description for `--list` output
 
 #### The Local CI Runner Script
@@ -878,7 +897,7 @@ This is the maximum allowed count of `# type: ignore` comments in `src/`. The ra
 
 ### 6.2 Tier 2: Remote CI
 
-Remote CI runs the same checks after push. It's the safety net — if Tier 1 caught everything, Tier 2 should pass. Remote CI also runs checks that require infrastructure (database for tests, Docker for builds) and things that only make sense on PRs (like the quality delta regression check).
+Remote CI runs the same script after push (see [Section 8.4](#84-the-ci-checksjson--ci-workflow-connection)). It's the safety net — if Tier 1 caught everything, Tier 2 should pass. Remote CI also runs checks that require infrastructure (database for tests, Docker for builds) and things that only make sense on PRs (like the quality delta regression check).
 
 See [Section 8: CI/CD Pipeline](#8-cicd-pipeline) for the full remote CI setup.
 
@@ -1008,14 +1027,13 @@ The quality delta check runs on PRs only. It compares the current branch against
 - Fails if you introduced new complexity violations
 
 #### 4. Annotations
-- Checks type annotations on changed functions (ANN001, ANN201, ANN202)
-- Fails if any new or modified public function lacks type annotations
-- **You only need to annotate code you touched** — not the whole file
+- Checks type annotations in the files you changed (ANN001, ANN201, ANN202)
+- Fails if any function in them lacks type annotations
+- **It covers the whole file, not only your lines,** so each file you touch ends up annotated
 
 #### 5. Docstrings
-- Checks docstrings on changed classes and functions (D101, D102, D103)
-- Fails if any new or modified public symbol lacks a docstring
-- Same "only your changes" rule as annotations
+- Checks docstrings in the files you changed (D101, D102, D103)
+- Fails if any public class or function in them lacks a docstring
 
 **Running quality delta locally:**
 ```bash
@@ -1108,21 +1126,24 @@ Step 4: Test
   └── Pytest with PostgreSQL + Redis services
   └── Runs: pytest -m "not integration"
 
-Step 5: Quality Delta (PRs only)
+Step 5: Smoke Test
+  └── Build the image, start the app, use it, run the integration tests
+
+Step 6: Quality Delta (PRs only)
   └── Compare metrics against merge base
   └── Fail on any regression
 
-Step 6: Build & Push
+Step 7: Build & Push
   └── Docker image → registry, tagged dev-latest
 
-Step 7: Deploy to Dev
+Step 8: Deploy to Dev
   ├── Run database migrations (as Kubernetes Job)
   ├── Deploy API + workers
   ├── Health check
   └── Rollback on failure
 ```
 
-**Steps 1-3 run in parallel** where possible. Step 4 (tests) waits for all validation to pass. Step 6 (build) waits for tests. Step 7 (deploy) waits for build.
+**Steps 1-3 run in parallel** where possible. Step 4 (tests) waits for all validation to pass. Step 7 (build) waits for the tests and the smoke test. Step 8 (deploy) waits for the build.
 
 ### 8.3 Main Branch Flow (Promote & Deploy)
 
@@ -1145,21 +1166,27 @@ Step 3: Create Version Tag
 
 ### 8.4 The ci-checks.json ↔ CI Workflow Connection
 
-The CI workflow reads the same `ci-checks.json` that the local runner uses. This is how you ensure local and remote CI are identical:
+**The CI workflow runs the local runner.** Don't copy the commands into the workflow file:
 
 ```yaml
 # In your CI workflow (simplified)
 jobs:
-  lint:
+  checks:
+    runs-on: ubuntu-latest
     steps:
-      - name: Ruff lint
-        run: ruff check src/ tests/    # Same command as ci-checks.json
-
-      - name: Ruff format
-        run: ruff format --check src/ tests/  # Same command as ci-checks.json
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen
+      - run: uv run python scripts/ci_check_local.py --api
 ```
 
-When you add a new check to `ci-checks.json`, add it to the CI workflow too. This is manual synchronization — you could automate it, but the manual step ensures you think about CI-specific concerns (like whether the check needs database access).
+A new check goes in `ci-checks.json` and runs in both places.
+
+We used to list each command again in the workflow and keep the two in step by hand. They drifted: the blueprint had a quality ratchet that nothing ran, and a test job for a tool that was never installed.
+
+**What belongs only in the workflow** is whatever needs more than the code and its dependencies: the smoke test, which needs Docker, and a secret scan over the whole git history.
+
+**Also worth adding to `ci-checks.json`:** a dependency audit (`pip-audit`, `npm audit`) and the production UI build. Our UI passed lint and type checks while its production build was broken.
 
 ### 8.5 Database Migrations in CI
 
@@ -1437,15 +1464,16 @@ async def enqueue(
     timeout: int = 300,
     **kwargs,
 ) -> str | None:
-    """Enqueue a task. Returns None if no backend registered (tests, dev)."""
+    """Enqueue a task. Fails if no backend is registered, so a job is never lost silently."""
     if _backend is None:
-        return None
+        raise RuntimeError("No task queue backend registered")
     return await _backend.enqueue(task_name, kwargs, timeout=timeout)
 ```
 
 **Why this pattern:**
 - Core code calls `enqueue("send_email", timeout=300, user_id=user_id)` — it doesn't know about SAQ
-- Tests run without a task queue (returns None gracefully)
+- Tests register a fake backend and check what was enqueued
+- A missing backend is an error. If it returned `None`, a misconfigured server would drop every job without a word
 - You can swap SAQ for Celery without changing any core code
 
 ### 9.6 Middleware Stack
@@ -1558,7 +1586,7 @@ def mock_db_session():
     session.rollback = AsyncMock()
     session.flush = AsyncMock()
     session.add = MagicMock()
-    session.delete = MagicMock()
+    session.delete = AsyncMock()
     session.close = AsyncMock()
     return session
 ```
@@ -1664,9 +1692,23 @@ async def test_process_large_batch():
     assert len(results) == 10000
 ```
 
-**CI runs:** `pytest -m "not integration"` — only unit tests in CI. Integration tests run locally or in a dedicated environment.
+**CI runs both.** Unit tests (`pytest -m "not integration"`) run with the other checks. Integration tests run in the smoke test, where there's a real database.
 
-### 10.6 What NOT to Test
+### 10.6 The Smoke Test
+
+Unit tests with a mocked database session can all pass while the app can't start. One smoke test covers that gap. It's a script that runs in CI and on your machine:
+
+1. Build the production Docker image and start the app with its real database and queue.
+2. Run the migrations.
+3. Log in, use the main feature, and run one background job.
+4. Run the integration tests against that database.
+5. Stop and remove everything, even after a failure.
+
+Replace only what costs money or can't be controlled, such as the AI provider, with a small stand-in server. Include a failure: make the stand-in return an error, and check what the user sees.
+
+**Use the integration tests for what mocks can't show:** two requests at once, another user's data, constraints, and migrations that match the models.
+
+### 10.7 What NOT to Test
 
 - **What the type system guarantees.** If TypeScript or mypy enforces a constraint, don't write a test for it.
 - **Framework behavior.** Don't test that FastAPI returns 404 for missing routes — that's FastAPI's job.
@@ -1796,7 +1838,7 @@ Essential setup scripts for a new developer:
 git clone <repo-url>
 cd project
 uv sync --all-extras    # Python deps
-cd src/your-ui && npm ci  # UI deps
+(cd src/your-ui && npm ci)  # UI deps
 
 # 2. Start infrastructure (PostgreSQL + Redis)
 docker compose up -d postgres redis
@@ -1806,7 +1848,7 @@ cp env.example .env
 # Edit .env with your credentials
 
 # 4. Run database migrations
-alembic upgrade head
+uv run alembic upgrade head
 
 # 5. Start the API (hot-reload)
 uv run uvicorn src.your_package.main:app --reload --port 8000
@@ -1822,7 +1864,7 @@ cd src/your-ui && npm run dev
 services:
   postgres:
     image: postgres:15
-    ports: ["5434:5432"]
+    ports: ["127.0.0.1:5434:5432"]
     environment:
       POSTGRES_USER: dev
       POSTGRES_PASSWORD: dev
@@ -1832,13 +1874,13 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports: ["6380:6379"]
+    ports: ["127.0.0.1:6380:6379"]
 
   api:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     volumes:
       - ./src:/app/src    # Hot-reload
     depends_on: [postgres, redis]
@@ -1846,6 +1888,8 @@ services:
 volumes:
   pgdata:
 ```
+
+**Keep `127.0.0.1` in front of the ports.** Without it, Docker opens them to your whole network, and the development password is easy to guess.
 
 ### 12.2 Database Migration Strategy
 
@@ -1889,6 +1933,22 @@ def upgrade():
 - **Separate dev/prod secrets.** Use different credentials for each environment.
 - **Use scripts for bulk operations:** `upload-secrets.sh` for GitHub Actions, `create-dev-secret.sh` for Kubernetes.
 
+- **Scan the git history for secrets in CI,** for example with gitleaks. A key removed in a later commit is still in the history.
+- **Keep secrets out of error logs.** Some loggers print local variables in a traceback. structlog's default console output did, and wrote our AI provider's key to the log.
+
+**Fail safe when a setting is missing.** Development needs an easy login and a throwaway signing key, and both end up published in your repository. Make the app refuse to start with them in production, and make production the default:
+
+```python
+# ENVIRONMENT defaults to "production", so forgetting it can't open the door
+if settings.environment == "production":
+    if settings.auth_provider == "dev":
+        problems.append("AUTH_PROVIDER=dev has a published password")
+    if len(settings.jwt_secret_key.encode()) < 32:
+        problems.append("JWT_SECRET_KEY is too short")
+if problems:
+    raise RuntimeError("\n- ".join(["Refusing to start:", *problems]))
+```
+
 ### 12.4 Deployment Automation
 
 Key deployment scripts:
@@ -1902,7 +1962,70 @@ Key deployment scripts:
 
 ---
 
-## 13. Adoption Roadmap
+## 13. Building LLM Agents
+
+The rest of this playbook is about building software *with* AI agents. This section is for when the product *is* one: a model that calls tools, remembers a conversation, and acts for a user. It comes from making the [blueprint's](https://github.com/chuckconway/ai-agent-blueprint) agent work, and the code for each point is there.
+
+### 13.1 Tools
+
+- **The app decides whose data a tool touches, never the model.** Fill in the user ID from the login and leave it out of what the model sees. If the model can set it, a prompt can make it choose someone else.
+- **Declare what each tool does to the world:** read, reversible, or irreversible. Have no default, so nobody can add a tool without deciding.
+- **Don't send raw exceptions to the model.** They can hold keys, queries, or other users' data. Log the real error, and give the model a short message it can explain.
+- **Limit the calls and time per turn.** Ours stops after 20 tool calls or 5 minutes.
+
+```python
+@tool("delete_invoice", "Permanently delete one of the user's invoices.", effect=ToolEffect.IRREVERSIBLE)
+async def delete_invoice(user_id: UserId, number: str) -> str:  # the app fills in user_id
+    ...
+```
+
+### 13.2 Irreversible Actions
+
+**Let the model ask, and the user decide.** An instruction like "confirm before deleting" isn't a safeguard, and neither is a `confirm=true` parameter: the model fills it in itself.
+
+1. The model gets a stand-in for the tool. It stores the request and replies "waiting for the user".
+2. The user sees a card with the action and its exact arguments. Typing "yes" doesn't count.
+3. Clicking Confirm runs exactly what the card showed, at most once. Claim the request in the database before running it, so a double click can't run it twice.
+4. Be honest about the outcome. If the tool timed out or crashed, it may have worked. Say so, and don't retry by yourself.
+5. Tell the model what happened, so it can answer "did that work?"
+
+### 13.3 Prompt Caching
+
+Providers charge much less for the part of a request that matches an earlier one, counted from the start. One changed character makes everything after it full price again. Nothing fails when that happens, so you find out from the bill.
+
+- **Nothing that changes goes in the system prompt:** no date, name, or ID. Give the model a tool to look it up.
+- **Send the same tools in the same order every time.**
+- **Drop old messages in blocks.** Removing one per turn changes the start of every request, so a long conversation is never cached. Ours drops 20 at a time.
+- **Log cached tokens for every turn.** It's the only way to notice that caching broke.
+
+### 13.4 Conversation History
+
+- **The server owns the history.** The client sends a conversation ID and one message. If it sent the whole history, it could invent what the agent said.
+- **Show the model what it did, not only what it said.** We sent back the text of earlier replies without the tool calls behind them. The agent looked up the time, answered correctly, and then told the user it had guessed and shouldn't be trusted. This happened in 8 of 8 test conversations with Claude Sonnet 5.5. A short note listing each reply's tool calls brought it to 0 of 8.
+- **Don't hold a database connection while the model runs.** Store the question, call the model, then store the reply in a second transaction.
+- **Keep partial replies.** People close tabs and providers fail. Save what arrived and mark it incomplete.
+
+### 13.5 Testing Agents
+
+You need two kinds of test, because they find different bugs:
+
+| | Stand-in model | Real model |
+|---|---|---|
+| **Finds** | Broken plumbing: tools not passed on, lost messages, double runs, broken caching | Bad behavior: false claims, wrong tool, ignored instructions |
+| **Run it** | On every PR. It's free and gives the same answer each time | After changing the prompt, the tools, the history, or the model |
+
+**For the real model,** hold conversations of several turns, not single questions. Include the awkward parts: cancel an action, then ask whether it worked. Replies vary, so run the same conversation several times before and after a change, and compare the counts.
+
+### 13.6 Frameworks
+
+- **Keep the agent framework behind one interface,** and import it in one place. We upgraded ours without touching the rest of the app.
+- **Pin its exact version.** Streaming behavior changes between releases.
+- **Check what it sends.** Ours passed raw error text to the model by default, and would have treated `{braces}` in the system prompt as a template. Look at the actual requests once.
+- **Check that the model still exists.** Providers retire them, and the blueprint's default had been.
+
+---
+
+## 14. Adoption Roadmap
 
 Don't set everything up on day one. Here's a phased approach, ordered by impact-to-effort ratio.
 
@@ -1928,7 +2051,7 @@ Don't set everything up on day one. Here's a phased approach, ordered by impact-
 
 7. **Create `.type-ignore-threshold`** — Count your current type ignores, set that as the threshold, and start ratcheting down.
 
-8. **Set up remote CI** — Mirror your `ci-checks.json` in GitHub Actions / Gitea workflows. Now local and remote CI are identical.
+8. **Set up remote CI** — Have your GitHub Actions / Gitea workflow run `ci_check_local.py`. Now local and remote CI are identical.
 
 ### Phase 3: Documentation & Learning (Week 2-4)
 
@@ -1968,7 +2091,7 @@ Not everything in this playbook will apply to every project:
 
 ### The One Thing That Matters Most
 
-If you take only one thing from this playbook, make it this: **local CI = remote CI**. Define your checks in one place (`ci-checks.json`), run them locally before pushing, and run the same checks remotely. Everything else builds on that foundation.
+If you take only one thing from this playbook, make it this: **local CI = remote CI**. Define your checks in one place (`ci-checks.json`), run them locally before pushing, and run the same checks remotely. Then make sure one of them [starts the app and uses it](#16-prove-it-works). Everything else builds on that foundation.
 
 ---
 
